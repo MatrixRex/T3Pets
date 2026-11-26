@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>T3Pets Mini Chat</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+    }
+
+    .shell {
+      margin: 6px;
+      width: calc(100% - 12px);
+      height: calc(100% - 12px);
+      border-radius: var(--radius-xl);
+      background: var(--bg-base);
+      border: 1px solid var(--border-default);
+      box-shadow: var(--shadow-overlay);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color 140ms ease;
+    }
+    .shell.drag-active {
+      border-color: var(--accent);
+    }
+
+    .header {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar {
+      position: relative;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+    .avatar-bar {
+      position: absolute;
+      bottom: 2px;
+      width: 8px;
+      height: 2px;
+      border-radius: 999px;
+    }
+
+    .head-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .head-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .head-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .head-sub-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .status-tag.live { background: var(--accent-surface); color: var(--accent-text); }
+    .status-tag.attn { background: var(--warn-surface); color: var(--warn-text); }
+    .status-tag.idle { background: var(--bg-surface); color: var(--text-secondary); }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: var(--radius-md);
+      height: 28px;
+      padding: 0 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .icon-btn svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+    .icon-btn:hover {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+    }
+    .icon-btn.active {
+      background: var(--accent-surface);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg {
+      font-size: 12.5px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      max-width: 84%;
+      padding: 8px 12px;
+      border-radius: 12px 12px 4px 12px;
+      background: #22304a;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      max-width: 94%;
+      padding: 9px 12px;
+      border-radius: 12px 12px 12px 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+    .msg.assistant.streaming {
+      border-color: var(--accent-border);
+    }
+    .msg.error {
+      align-self: stretch;
+      padding: 8px 11px;
+      border-radius: var(--radius-md);
+      background: var(--danger-surface);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      font-size: 12px;
+    }
+    .msg.notice {
+      align-self: center;
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      padding: 3px 10px;
+    }
+
+    .msg code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #e4e4e7;
+    }
+
+    .msg.assistant > *:first-child { margin-top: 0; }
+    .msg.assistant > *:last-child { margin-bottom: 0; }
+    .msg.assistant p { margin: 0 0 8px; }
+    .msg.assistant h1,
+    .msg.assistant h2,
+    .msg.assistant h3,
+    .msg.assistant h4 {
+      margin: 12px 0 6px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    .msg.assistant h1 { font-size: 14.5px; }
+    .msg.assistant h2 { font-size: 13.5px; }
+    .msg.assistant h3,
+    .msg.assistant h4 { font-size: 12.5px; }
+    .msg.assistant ul,
+    .msg.assistant ol {
+      margin: 4px 0 8px;
+      padding-left: 18px;
+    }
+    .msg.assistant li {
+      margin: 3px 0;
+    }
+    .msg.assistant li > p {
+      margin: 0;
+    }
+    .msg.assistant blockquote {
+      margin: 6px 0 8px;
+      padding: 4px 10px;
+      border-left: 2px solid var(--border-strong);
+      color: var(--text-secondary);
+    }
+    .msg.assistant hr {
+      border: none;
+      border-top: 1px solid var(--border-subtle);
+      margin: 10px 0;
+    }
+    .msg.assistant a.md-link {
+      color: var(--accent-text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .msg.assistant a.md-link:hover {
+      color: #ffffff;
+    }
+    .msg.assistant table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+      font-size: 11.5px;
+    }
+    .msg.assistant th,
+    .msg.assistant td {
+      border: 1px solid var(--border-default);
+      padding: 5px 7px;
+      text-align: left;
+    }
+    .msg.assistant th {
+      background: var(--bg-surface);
+      font-weight: 600;
+    }
+    .msg.assistant input[type="checkbox"] {
+      margin-right: 6px;
+      accent-color: var(--accent);
+    }
+
+    .code-block {
+      margin: 8px 0;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 4px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .code-lang {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .copy-code-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-code-btn:hover {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+    .code-block pre {
+      margin: 0;
+      padding: 9px 10px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #d4d4d8;
+    }
+    .code-block pre code {
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .msg-images {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .msg-images:last-child {
+      margin-bottom: 0;
+    }
+    .msg-img,
+    .msg.assistant img.md-img {
+      display: block;
+      max-width: 100%;
+      max-height: 210px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background: var(--bg-input);
+      cursor: zoom-in;
+      margin: 4px 0;
+    }
+    .msg-img-pending {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px dashed var(--border-default);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+    }
+    .msg.assistant img.md-img.is-loading {
+      min-height: 44px;
+      min-width: 80px;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 6px;
+      z-index: 40;
+      border-radius: var(--radius-xl);
+      background: rgba(14, 14, 17, 0.96);
+      border: 1px solid var(--border-strong);
+      display: none;
+      flex-direction: column;
+      padding: 10px;
+      gap: 8px;
+    }
+    .lightbox.open {
+      display: flex;
+    }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lightbox-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lightbox-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+    }
+    .lightbox-stage img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .action-card {
+      margin: 0 11px 8px;
+      padding: 11px 12px;
+      border-radius: var(--radius-lg);
+      background: var(--warn-surface);
+      border: 1px solid var(--warn-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 190px;
+      overflow-y: auto;
+    }
+    .action-card.question {
+      background: var(--accent-surface);
+      border-color: var(--accent-border);
+    }
+    .action-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--warn-text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .action-card.question .action-title {
+      color: var(--accent-text);
+    }
+    .action-body {
+      font-size: 12px;
+      color: var(--text-primary);
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .action-reason {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .action-btn {
+      border: 1px solid var(--border-default);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius-md);
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .action-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+    }
+    .action-btn.primary {
+      background: #f4f4f5;
+      border-color: #f4f4f5;
+      color: #141416;
+    }
+    .action-btn.primary:hover { background: #ffffff; }
+    .action-btn.danger {
+      background: var(--danger-surface);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+    .action-btn.selected {
+      background: var(--accent-surface);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .q-block { display: flex; flex-direction: column; gap: 6px; }
+    .q-text { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+    .q-input {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 6px 9px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .q-input::placeholder { color: var(--text-muted); }
+
+    .error-banner {
+      margin: 0 11px 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      background: var(--danger-surface);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      font-size: 11.5px;
+      display: none;
+    }
+
+    .composer {
+      padding: 9px 11px 11px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .pending-images {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pending-images.has-items {
+      display: flex;
+    }
+    .pending-thumb {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background: var(--bg-input);
+      overflow: visible;
+    }
+    .pending-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 7px;
+      display: block;
+    }
+    .pending-remove {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .pending-remove svg {
+      width: 9px;
+      height: 9px;
+      display: block;
+    }
+    .pending-remove:hover {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .composer-box {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 5px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-default);
+      background: var(--bg-input);
+      transition: border-color 140ms ease;
+    }
+    .composer-box:focus-within {
+      border-color: var(--accent);
+    }
+
+    .attach-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .attach-btn svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+    .attach-btn:hover {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .prompt-input {
+      flex: 1;
+      min-height: 26px;
+      max-height: 110px;
+      resize: none;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      padding: 3px 0;
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.4;
+      outline: none;
+    }
+    .prompt-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .send-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: var(--radius-md);
+      border: none;
+      background: #f4f4f5;
+      color: #141416;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 140ms ease, opacity 140ms ease, transform 120ms ease;
+    }
+    .send-btn svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+    .send-btn:hover:not(:disabled) { background: #ffffff; }
+    .send-btn:active:not(:disabled) { transform: scale(0.95); }
+    .send-btn:disabled {
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      max-width: 260px;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      line-height: 1.5;
+      padding: 20px 12px;
+    }
+    .empty-state strong {
+      display: block;
+      color: var(--text-primary);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="header">
+      <div id="avatar" class="avatar">
+        <span id="avatarText">T3</span>
+        <span id="avatarBar" class="avatar-bar"></span>
+      </div>
+      <div class="head-info">
+        <div id="threadTitle" class="head-title">Loading thread…</div>
+        <div class="head-sub">
+          <span id="projectSub" class="head-sub-text"></span>
+          <span id="statusTag" class="status-tag idle">idle</span>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button id="pinBtn" class="icon-btn" title="Keep popover open" aria-label="Keep popover open">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+          </svg>
+        </button>
+        <button id="openT3Btn" class="icon-btn" title="Open thread in T3 Code" aria-label="Open in T3 Code">
+          <span>T3</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7"/><path d="M7 7h10v10"/>
+          </svg>
+        </button>
+        <button id="closeBtn" class="icon-btn" title="Collapse to bubble (Esc)" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="messages" class="messages">
+      <div class="empty-state">Loading thread messages…</div>
+    </div>
+
+    <div id="actionHost"></div>
+    <div id="errorBanner" class="error-banner"></div>
+
+    <div class="composer">
+      <div id="pendingImages" class="pending-images"></div>
+      <div class="composer-box">
+        <button id="attachBtn" class="attach-btn" type="button" title="Attach image (or paste / drop)" aria-label="Attach image">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+            <circle cx="9" cy="9" r="2"/>
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+          </svg>
+        </button>
+        <textarea
+          id="promptInput"
+          class="prompt-input"
+          rows="1"
+          placeholder="Reply to thread… (Enter sends &amp; collapses)"
+        ></textarea>
+        <button id="sendBtn" class="send-btn" title="Send prompt" aria-label="Send prompt" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="lightbox" class="lightbox" role="dialog" aria-label="Image preview">
+      <div class="lightbox-bar">
+        <span id="lightboxName" class="lightbox-name">Image</span>
+        <button id="lightboxCloseBtn" class="icon-btn" type="button" aria-label="Close image preview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div id="lightboxStage" class="lightbox-stage"></div>
+    </div>
+  </div>
+
+  <script src="./vendor/marked.umd.js"></script>
+  <script src="./markdown.js"></script>
+  <script>
+    const avatarTextEl = document.getElementById("avatarText");
+    const avatarBarEl = document.getElementById("avatarBar");
+    const titleEl = document.getElementById("threadTitle");
+    const projectSubEl = document.getElementById("projectSub");
+    const statusTagEl = document.getElementById("statusTag");
+    const pinBtn = document.getElementById("pinBtn");
+    const openT3Btn = document.getElementById("openT3Btn");
+    const closeBtn = document.getElementById("closeBtn");
+    const messagesEl = document.getElementById("messages");
+    const actionHostEl = document.getElementById("actionHost");
+    const shellEl = document.querySelector(".shell");
+    const errorBannerEl = document.getElementById("errorBanner");
+    const pendingImagesEl = document.getElementById("pendingImages");
+    const attachBtn = document.getElementById("attachBtn");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const lightboxEl = document.getElementById("lightbox");
+    const lightboxStageEl = document.getElementById("lightboxStage");
+    const lightboxNameEl = document.getElementById("lightboxName");
+    const lightboxCloseBtn = document.getElementById("lightboxCloseBtn");
+
+    let currentDetail = null;
+    let busy = false;
+    const questionAnswers = new Map();
+    const pendingImages = [];
+    const SUPPORTED_IMAGE_MIMES = new Set([
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp",
+    ]);
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+    function openLightbox(src, name) {
+      if (!src) return;
+      lightboxStageEl.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = name || "Preview";
+      lightboxStageEl.appendChild(img);
+      lightboxNameEl.textContent = name || "Image";
+      lightboxEl.classList.add("open");
+    }
+
+    function closeLightbox() {
+      lightboxEl.classList.remove("open");
+      lightboxStageEl.innerHTML = "";
+    }
+
+    lightboxCloseBtn.addEventListener("click", closeLightbox);
+    lightboxEl.addEventListener("click", (e) => {
+      if (e.target === lightboxEl || e.target === lightboxStageEl) {
+        closeLightbox();
+      }
+    });
+
+    function syncSendButton() {
+      sendBtn.disabled =
+        busy ||
+        !currentDetail ||
+        (promptInput.value.trim().length === 0 && pendingImages.length === 0);
+    }
+
+    function renderPendingImages() {
+      pendingImagesEl.innerHTML = "";
+      pendingImagesEl.classList.toggle("has-items", pendingImages.length > 0);
+      pendingImages.forEach((img, index) => {
+        const wrap = document.createElement("div");
+        wrap.className = "pending-thumb";
+
+        const imgEl = document.createElement("img");
+        imgEl.src = img.dataUrl;
+        imgEl.alt = img.name;
+        imgEl.title = img.name;
+
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "pending-remove";
+        rmBtn.setAttribute("aria-label", `Remove ${img.name}`);
+        rmBtn.innerHTML = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l6 6M9 3 3 9"/></svg>`;
+        rmBtn.addEventListener("click", () => {
+          pendingImages.splice(index, 1);
+          renderPendingImages();
+          syncSendButton();
+        });
+
+        wrap.appendChild(imgEl);
+        wrap.appendChild(rmBtn);
+        pendingImagesEl.appendChild(wrap);
+      });
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read image."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function convertToPngDataUrl(file) {
+      const rawUrl = await readFileAsDataUrl(file);
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error("Unsupported image format."));
+        img.src = rawUrl;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable.");
+      ctx.drawImage(img, 0, 0);
+      return canvas.toDataURL("image/png");
+    }
+
+    function dataUrlByteSize(dataUrl) {
+      const comma = dataUrl.indexOf(",");
+      if (comma < 0) return 0;
+      const base64 = dataUrl.slice(comma + 1);
+      const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+      return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+    }
+
+    async function addImageFiles(fileList) {
+      for (const file of fileList) {
+        if (!file.type || !file.type.startsWith("image/")) continue;
+        try {
+          let mimeType = file.type.toLowerCase();
+          let dataUrl;
+          let name = file.name || `pasted-${Date.now()}.png`;
+
+          if (SUPPORTED_IMAGE_MIMES.has(mimeType)) {
+            dataUrl = await readFileAsDataUrl(file);
+          } else {
+            dataUrl = await convertToPngDataUrl(file);
+            mimeType = "image/png";
+            name = name.replace(/\.[^.]+$/, "") + ".png";
+          }
+
+          const sizeBytes = dataUrlByteSize(dataUrl);
+          if (sizeBytes <= 0 || sizeBytes > MAX_IMAGE_BYTES) {
+            showError(`${name} exceeds the 10 MB image limit.`);
+            continue;
+          }
+          pendingImages.push({ name, mimeType, sizeBytes, dataUrl });
+        } catch (err) {
+          showError(err?.message || "Failed to attach image.");
+        }
+      }
+      renderPendingImages();
+      syncSendButton();
+    }
+
+    function showError(msg) {
+      if (!msg) {
+        errorBannerEl.style.display = "none";
+        errorBannerEl.textContent = "";
+        return;
+      }
+      errorBannerEl.textContent = msg;
+      errorBannerEl.style.display = "block";
+    }
+
+    function renderDetail(detail) {
+      const prevThreadId = currentDetail?.thread?.id;
+      currentDetail = detail;
+      syncSendButton();
+      if (!detail) return;
+
+      const t = detail.thread;
+      avatarTextEl.textContent = t.initials;
+      avatarBarEl.style.background = `hsl(${t.hue}, 48%, 62%)`;
+      titleEl.textContent = t.title;
+      projectSubEl.textContent = t.branch ? `${t.projectTitle} · ${t.branch}` : t.projectTitle;
+
+      if (detail.pendingApproval) {
+        statusTagEl.className = "status-tag attn";
+        statusTagEl.textContent = "Approval";
+      } else if (detail.pendingUserInput) {
+        statusTagEl.className = "status-tag attn";
+        statusTagEl.textContent = "Question";
+      } else if (t.isLive) {
+        statusTagEl.className = "status-tag live";
+        statusTagEl.textContent = "Running";
+      } else {
+        statusTagEl.className = "status-tag idle";
+        statusTagEl.textContent = t.status;
+      }
+
+      const wasAtBottom =
+        messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 48;
+
+      messagesEl.innerHTML = "";
+      if (!detail.entries || detail.entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = `<strong>Ready when you are</strong>Send a prompt below to continue this thread.`;
+        messagesEl.appendChild(empty);
+      } else {
+        for (const entry of detail.entries) {
+          const div = document.createElement("div");
+          div.className = `msg ${entry.kind}${entry.streaming ? " streaming" : ""}`;
+
+          if (entry.images && entry.images.length > 0) {
+            const imgWrap = document.createElement("div");
+            imgWrap.className = "msg-images";
+            for (const img of entry.images) {
+              if (img.url) {
+                const imgEl = document.createElement("img");
+                imgEl.className = "msg-img";
+                imgEl.src = img.url;
+                imgEl.alt = img.name || "Attached image";
+                imgEl.title = img.name || "Attached image";
+                imgEl.loading = "lazy";
+                imgWrap.appendChild(imgEl);
+              } else {
+                const placeholder = document.createElement("div");
+                placeholder.className = "msg-img-pending";
+                placeholder.textContent = `Loading image: ${img.name}`;
+                imgWrap.appendChild(placeholder);
+              }
+            }
+            div.appendChild(imgWrap);
+          }
+
+          if (entry.text) {
+            if (entry.kind === "assistant") {
+              const mdHost = document.createElement("div");
+              mdHost.innerHTML = window.renderMarkdown(entry.text);
+              const pendingImgs = mdHost.querySelectorAll("img.md-img[data-pending-src]");
+              for (const pendingImg of pendingImgs) {
+                const rawSrc = pendingImg.getAttribute("data-pending-src");
+                if (!rawSrc) continue;
+                void window.t3pets.resolveMediaUrl(t.id, rawSrc).then((resolved) => {
+                  if (resolved) {
+                    pendingImg.setAttribute("src", resolved);
+                    pendingImg.classList.remove("is-loading");
+                    pendingImg.removeAttribute("data-pending-src");
+                  } else {
+                    const fallback = document.createElement("span");
+                    fallback.textContent = pendingImg.getAttribute("alt") || rawSrc;
+                    pendingImg.replaceWith(fallback);
+                  }
+                });
+              }
+              div.appendChild(mdHost);
+            } else {
+              const textNode = document.createElement("div");
+              textNode.textContent = entry.text;
+              div.appendChild(textNode);
+            }
+          }
+          messagesEl.appendChild(div);
+        }
+      }
+
+      if (prevThreadId !== t.id || wasAtBottom) {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      renderActionCard(detail);
+
+      if (prevThreadId !== t.id) {
+        pendingImages.length = 0;
+        renderPendingImages();
+        showError("");
+        setTimeout(() => promptInput.focus(), 40);
+      }
+    }
+
+    function renderActionCard(detail) {
+      actionHostEl.innerHTML = "";
+
+      if (detail.pendingApproval) {
+        const req = detail.pendingApproval;
+        const card = document.createElement("div");
+        card.className = "action-card";
+
+        const head = document.createElement("div");
+        head.className = "action-title";
+        head.textContent = `Permission requested · ${req.requestKind}`;
+        card.appendChild(head);
+
+        const body = document.createElement("div");
+        body.className = "action-body";
+        body.textContent = req.prompt;
+        card.appendChild(body);
+
+        if (req.reason) {
+          const reason = document.createElement("div");
+          reason.className = "action-reason";
+          reason.textContent = req.reason;
+          card.appendChild(reason);
+        }
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "btn-row";
+        for (const opt of req.options) {
+          const btn = document.createElement("button");
+          const isDecline = opt.decision === "decline" || opt.decision === "cancel";
+          const isAccept = opt.decision === "accept";
+          btn.className = `action-btn${isAccept ? " primary" : isDecline ? " danger" : ""}`;
+          btn.textContent = opt.label;
+          btn.addEventListener("click", async () => {
+            if (busy) return;
+            busy = true;
+            syncSendButton();
+            showError("");
+            try {
+              await window.t3pets.respondApproval(detail.thread.id, req.requestId, opt.decision);
+            } catch (err) {
+              showError(err?.message || "Failed to send approval.");
+            } finally {
+              busy = false;
+              syncSendButton();
+            }
+          });
+          btnRow.appendChild(btn);
+        }
+        card.appendChild(btnRow);
+        actionHostEl.appendChild(card);
+        return;
+      }
+
+      if (detail.pendingUserInput) {
+        const req = detail.pendingUserInput;
+        const card = document.createElement("div");
+        card.className = "action-card question";
+
+        const head = document.createElement("div");
+        head.className = "action-title";
+        head.textContent = "Agent question";
+        card.appendChild(head);
+
+        for (const q of req.questions) {
+          const block = document.createElement("div");
+          block.className = "q-block";
+
+          const qText = document.createElement("div");
+          qText.className = "q-text";
+          qText.textContent = q.question;
+          block.appendChild(qText);
+
+          if (q.options && q.options.length > 0) {
+            const optsRow = document.createElement("div");
+            optsRow.className = "btn-row";
+            for (const opt of q.options) {
+              const val = opt.value ?? opt.label;
+              const btn = document.createElement("button");
+              btn.className = "action-btn";
+              btn.textContent = opt.label;
+              btn.title = opt.description || "";
+              const existing = questionAnswers.get(q.id);
+              if (
+                (Array.isArray(existing) && existing.includes(val)) ||
+                existing === val
+              ) {
+                btn.classList.add("selected");
+              }
+              btn.addEventListener("click", () => {
+                if (q.multiSelect) {
+                  const arr = Array.isArray(questionAnswers.get(q.id))
+                    ? [...questionAnswers.get(q.id)]
+                    : [];
+                  const idx = arr.indexOf(val);
+                  if (idx >= 0) arr.splice(idx, 1);
+                  else arr.push(val);
+                  questionAnswers.set(q.id, arr);
+                } else {
+                  questionAnswers.set(q.id, val);
+                }
+                renderActionCard(detail);
+              });
+              optsRow.appendChild(btn);
+            }
+            block.appendChild(optsRow);
+          }
+
+          if (q.allowCustomAnswer !== false) {
+            const input = document.createElement("input");
+            input.className = "q-input";
+            input.placeholder = "Or type an answer…";
+            const currentVal = questionAnswers.get(q.id);
+            if (typeof currentVal === "string") {
+              input.value = currentVal;
+            }
+            input.addEventListener("input", () => {
+              questionAnswers.set(q.id, input.value);
+            });
+            block.appendChild(input);
+          }
+
+          card.appendChild(block);
+        }
+
+        const submitRow = document.createElement("div");
+        submitRow.className = "btn-row";
+        const submitBtn = document.createElement("button");
+        submitBtn.className = "action-btn primary";
+        submitBtn.textContent = "Submit Answer";
+        submitBtn.addEventListener("click", async () => {
+          if (busy) return;
+          busy = true;
+          syncSendButton();
+          showError("");
+          try {
+            const answers = {};
+            for (const q of req.questions) {
+              const v = questionAnswers.get(q.id);
+              if (v !== undefined && v !== "") answers[q.id] = v;
+            }
+            await window.t3pets.respondUserInput(detail.thread.id, req.requestId, answers);
+            questionAnswers.clear();
+          } catch (err) {
+            showError(err?.message || "Failed to send answer.");
+          } finally {
+            busy = false;
+            syncSendButton();
+          }
+        });
+        submitRow.appendChild(submitBtn);
+        card.appendChild(submitRow);
+        actionHostEl.appendChild(card);
+      }
+    }
+
+    async function handleSend() {
+      if (!currentDetail || busy) return;
+      const text = promptInput.value.trim();
+      if (!text && pendingImages.length === 0) return;
+      busy = true;
+      syncSendButton();
+      showError("");
+      const imagesToSend = [...pendingImages];
+      try {
+        await window.t3pets.sendMessage(currentDetail.thread.id, text, imagesToSend);
+        promptInput.value = "";
+        promptInput.style.height = "26px";
+        pendingImages.length = 0;
+        renderPendingImages();
+      } catch (err) {
+        showError(err?.message || "Failed to send message.");
+      } finally {
+        busy = false;
+        syncSendButton();
+      }
+    }
+
+    attachBtn.addEventListener("click", async () => {
+      try {
+        const picked = await window.t3pets.pickImages();
+        if (picked && picked.length > 0) {
+          for (const img of picked) {
+            pendingImages.push(img);
+          }
+          renderPendingImages();
+          syncSendButton();
+        }
+      } catch (err) {
+        showError(err?.message || "Could not open image picker.");
+      }
+      promptInput.focus();
+    });
+
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const files = [];
+      for (const item of items) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        void addImageFiles(files);
+      }
+    });
+
+    shellEl.addEventListener("dragover", (e) => {
+      if (e.dataTransfer?.types?.includes("Files")) {
+        e.preventDefault();
+        shellEl.classList.add("drag-active");
+      }
+    });
+    shellEl.addEventListener("dragleave", (e) => {
+      if (!shellEl.contains(e.relatedTarget)) {
+        shellEl.classList.remove("drag-active");
+      }
+    });
+    shellEl.addEventListener("drop", (e) => {
+      shellEl.classList.remove("drag-active");
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        e.preventDefault();
+        void addImageFiles(Array.from(files));
+      }
+    });
+
+    promptInput.addEventListener("input", () => {
+      promptInput.style.height = "26px";
+      promptInput.style.height = `${Math.min(110, promptInput.scrollHeight)}px`;
+      syncSendButton();
+    });
+
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        void handleSend();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (lightboxEl.classList.contains("open")) {
+          closeLightbox();
+        } else {
+          window.t3pets.closePopover();
+        }
+      }
+    });
+
+    messagesEl.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+
+      const clickedImg = target.closest("img.msg-img, img.md-img");
+      if (clickedImg) {
+        const src = clickedImg.getAttribute("src");
+        if (src) {
+          openLightbox(src, clickedImg.getAttribute("alt") || "Image");
+        }
+        return;
+      }
+
+      const copyBtn = target.closest(".copy-code-btn");
+      if (copyBtn) {
+        const codeEl = copyBtn.closest(".code-block")?.querySelector("pre code");
+        if (codeEl) {
+          void navigator.clipboard.writeText(codeEl.textContent || "");
+          copyBtn.textContent = "Copied";
+          setTimeout(() => {
+            copyBtn.textContent = "Copy";
+          }, 1400);
+        }
+        return;
+      }
+
+      const link = target.closest("a.md-link");
+      if (link) {
+        e.preventDefault();
+        const href = link.getAttribute("data-href");
+        if (href) window.t3pets.openExternal(href);
+      }
+    });
+
+    sendBtn.addEventListener("click", () => void handleSend());
+    closeBtn.addEventListener("click", () => window.t3pets.closePopover());
+    openT3Btn.addEventListener("click", () => {
+      if (currentDetail) void window.t3pets.openInT3Code(currentDetail.thread.id);
+    });
+    pinBtn.addEventListener("click", async () => {
+      const pinned = await window.t3pets.togglePinPopover();
+      pinBtn.classList.toggle("active", pinned);
+    });
+
+    window.t3pets.onThreadDetail((detail) => renderDetail(detail));
+    window.t3pets.onPopoverMeta((meta) => {
+      pinBtn.classList.toggle("active", meta.pinnedOpen);
+      promptInput.placeholder =
+        meta.autoCollapseOnSend && !meta.pinnedOpen
+          ? "Reply to thread… (Enter sends & collapses)"
+          : "Reply to thread… (Enter sends)";
+    });
+    window.t3pets.getThreadDetail().then((detail) => renderDetail(detail));
+  </script>
+</body>
+</html>

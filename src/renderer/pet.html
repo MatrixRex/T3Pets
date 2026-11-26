@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>T3Pet</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <style>
+    * { user-select: none; -webkit-user-drag: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+    }
+
+    .pet-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 4px 4px;
+      cursor: grab;
+    }
+    .pet-root:active {
+      cursor: grabbing;
+    }
+    .pet-root.hop {
+      animation: settle-hop 540ms var(--ease-out);
+    }
+
+    .stage {
+      position: relative;
+      width: 68px;
+      height: 64px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      border-radius: 14px;
+      transition: transform 140ms var(--ease-out);
+    }
+    .pet-root:hover .stage {
+      transform: translateY(-2px) scale(1.04);
+    }
+    .pet-root.is-open .stage {
+      transform: translateY(-2px) scale(1.06);
+    }
+
+    /* Subtle state aura behind pet */
+    .state-aura {
+      position: absolute;
+      inset: 4px 6px 2px;
+      border-radius: 50%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    .pet-root.state-working .state-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.28) 0%, rgba(59, 130, 246, 0) 72%);
+      animation: aura-pulse 1.5s ease-in-out infinite;
+    }
+    .pet-root.state-completed .state-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(34, 197, 94, 0.3) 0%, rgba(34, 197, 94, 0) 72%);
+      animation: aura-pulse 1.6s ease-in-out infinite;
+    }
+    .pet-root.attn-approval .state-aura,
+    .pet-root.attn-question .state-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.32) 0%, rgba(245, 158, 11, 0) 72%);
+      animation: aura-pulse 1.2s ease-in-out infinite;
+    }
+
+    canvas#petCanvas {
+      position: relative;
+      z-index: 2;
+      width: 64px;
+      height: 64px;
+      display: block;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.48));
+    }
+
+    .pet-pill {
+      position: relative;
+      z-index: 3;
+      margin-top: 2px;
+      max-width: 88px;
+      height: 18px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(27, 27, 31, 0.94);
+      border: 1px solid var(--border-default);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      transition: border-color 150ms ease, background 150ms ease, opacity 150ms ease;
+    }
+    .pet-root:hover .pet-pill {
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+    }
+    .pet-root.is-open .pet-pill {
+      background: var(--bg-surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+    .pet-root.is-idle-read .pet-pill {
+      opacity: 0.88;
+    }
+    .pet-root.is-idle-read:hover .pet-pill {
+      opacity: 1;
+    }
+
+    .pet-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 74px;
+    }
+
+    .badge {
+      position: absolute;
+      top: 0;
+      right: -2px;
+      z-index: 5;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-base);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+    .badge svg {
+      width: 9px;
+      height: 9px;
+      display: block;
+    }
+    .pet-root.attn-reply .badge,
+    .pet-root.state-completed .badge {
+      display: flex;
+      background: var(--ok);
+      color: #052e16;
+    }
+    .pet-root.attn-approval .badge,
+    .pet-root.attn-question .badge {
+      display: flex;
+      background: var(--warn);
+      color: #18181b;
+    }
+
+    .close-pet-btn {
+      position: absolute;
+      top: 0;
+      left: -2px;
+      z-index: 6;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.82);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: opacity 120ms ease, transform 120ms var(--ease-out), background 120ms ease, color 120ms ease;
+    }
+    .close-pet-btn svg {
+      width: 9px;
+      height: 9px;
+      display: block;
+    }
+    .pet-root:hover .close-pet-btn,
+    .pet-root:focus-within .close-pet-btn {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+    .close-pet-btn:hover {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .open-pointer {
+      position: absolute;
+      top: 46%;
+      transform: translateY(-50%);
+      width: 8px;
+      height: 13px;
+      display: none;
+      pointer-events: none;
+      z-index: 6;
+      color: var(--accent);
+    }
+    .pet-root.is-open.side-left .open-pointer {
+      display: block;
+      left: 0;
+    }
+    .pet-root.is-open.side-right .open-pointer {
+      display: block;
+      right: 0;
+    }
+    .open-pointer svg {
+      width: 8px;
+      height: 13px;
+      display: block;
+    }
+
+    @keyframes aura-pulse {
+      0%, 100% { transform: scale(0.95); opacity: 0.72; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    @keyframes settle-hop {
+      0%, 100% { transform: translateY(0); }
+      35% { transform: translateY(-7px); }
+      70% { transform: translateY(1.5px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="petRoot" class="pet-root state-idle">
+    <div class="stage">
+      <div class="state-aura"></div>
+      <canvas id="petCanvas" width="64" height="64"></canvas>
+      <div id="badge" class="badge"></div>
+      <button id="closeBtn" type="button" class="close-pet-btn" title="Dismiss pet" aria-label="Dismiss pet">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M3 3l6 6M9 3 3 9"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="pet-pill">
+      <span id="petLabel" class="pet-label">T3</span>
+    </div>
+
+    <div id="openPointer" class="open-pointer" aria-hidden="true"></div>
+  </div>
+
+  <script src="./petRenderer.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const threadId = params.get("threadId") || "";
+
+    const petRoot = document.getElementById("petRoot");
+    const petCanvas = document.getElementById("petCanvas");
+    const petLabel = document.getElementById("petLabel");
+    const badgeEl = document.getElementById("badge");
+    const openPointer = document.getElementById("openPointer");
+    const closeBtn = document.getElementById("closeBtn");
+
+    const animator = window.T3PetRenderer.createSpriteAnimator(petCanvas, null);
+    let currentState = null;
+
+    function createBadgeIcon(kind) {
+      if (kind === "approval" || kind === "question") {
+        return `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 2.5v4.2"/><circle cx="6" cy="9.4" r="0.65" fill="currentColor" stroke="none"/></svg>`;
+      }
+      return `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.2 5 8.6 9.5 3.6"/></svg>`;
+    }
+
+    function render(payload) {
+      if (!payload || !payload.thread) return;
+      currentState = payload;
+      const t = payload.thread;
+
+      const petState = t.petState || "idle";
+      const classes = ["pet-root", `state-${petState}`];
+      if (t.attentionKind === "approval") classes.push("attn-approval");
+      else if (t.attentionKind === "question") classes.push("attn-question");
+      else if (t.attentionKind === "reply") classes.push("attn-reply");
+
+      if (payload.isOpen) {
+        classes.push("is-open");
+        classes.push(payload.popoverSide === "right" ? "side-right" : "side-left");
+      }
+      if (petState === "idle" && !t.attentionKind && !payload.isOpen) {
+        classes.push("is-idle-read");
+      }
+      if (payload.isHopping) {
+        classes.push("hop");
+      }
+      petRoot.className = classes.join(" ");
+
+      petLabel.textContent = t.projectTitle || "Scratch";
+      closeBtn.setAttribute("aria-label", `Dismiss ${t.title}`);
+
+      badgeEl.innerHTML = createBadgeIcon(t.attentionKind);
+      openPointer.innerHTML =
+        payload.popoverSide === "right"
+          ? `<svg viewBox="0 0 9 14" fill="currentColor"><polygon points="9,7 0,1 0,13"/></svg>`
+          : `<svg viewBox="0 0 9 14" fill="currentColor"><polygon points="0,7 9,1 9,13"/></svg>`;
+
+      petCanvas.style.imageRendering = payload.spritesheet?.pixelArt === false ? "auto" : "pixelated";
+      animator.update(payload.spritesheet, petState, {
+        url: payload.modelOverlayUrl,
+        brand: t.modelBrand || null,
+        visible: petState === "working" && Boolean(t.modelBrand),
+      });
+    }
+
+    closeBtn.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+    });
+    closeBtn.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+    });
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.t3pets.hoverPet(null);
+      window.t3pets.dismissPet(threadId);
+    });
+
+    petRoot.addEventListener("mouseenter", () => {
+      if (threadId) window.t3pets.hoverPet(threadId);
+    });
+    petRoot.addEventListener("mouseleave", () => {
+      window.t3pets.hoverPet(null);
+    });
+    petRoot.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      window.t3pets.hoverPet(null);
+      if (threadId) window.t3pets.openPetContextMenu(threadId);
+    });
+
+    petRoot.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !threadId) return;
+      const pointerId = e.pointerId;
+      const startX = e.screenX;
+      const startY = e.screenY;
+      let moved = false;
+
+      try {
+        petRoot.setPointerCapture(pointerId);
+      } catch {
+        // ignore if unsupported
+      }
+
+      const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        if (!moved && Math.hypot(ev.screenX - startX, ev.screenY - startY) >= 5) {
+          moved = true;
+          window.t3pets.hoverPet(null);
+          window.t3pets.startPetDrag(threadId);
+        }
+        if (moved) {
+          window.t3pets.movePetDrag(threadId);
+        }
+      };
+
+      const onUp = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        petRoot.removeEventListener("pointermove", onMove);
+        petRoot.removeEventListener("pointerup", onUp);
+        petRoot.removeEventListener("pointercancel", onUp);
+        try {
+          if (petRoot.hasPointerCapture(pointerId)) {
+            petRoot.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // ignore
+        }
+        if (moved) {
+          window.t3pets.commitPetMove(threadId);
+        } else {
+          window.t3pets.clickPet(threadId);
+        }
+      };
+
+      petRoot.addEventListener("pointermove", onMove);
+      petRoot.addEventListener("pointerup", onUp);
+      petRoot.addEventListener("pointercancel", onUp);
+    });
+
+    window.t3pets.onPetState((payload) => render(payload));
+    window.t3pets.onPetAttention(() => {
+      if (currentState) {
+        render({ ...currentState, isHopping: true });
+      }
+    });
+  </script>
+</body>
+</html>

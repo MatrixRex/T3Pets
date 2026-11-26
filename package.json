@@ -1,0 +1,29 @@
+{
+  "name": "t3pets",
+  "version": "0.1.0",
+  "description": "Floating Messenger-style chat bubbles and mini-chat overlay for T3 Code",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "start": "pnpm run build && node scripts/launch.mjs",
+    "dev": "pnpm run start",
+    "setup": "pnpm run build && node scripts/setup.mjs",
+    "test": "node --test dist/test/*.test.js"
+  },
+  "keywords": [
+    "t3code",
+    "electron",
+    "overlay",
+    "bubbles"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "43.7.7",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "marked": "^18.3.0"
+  }
+}
