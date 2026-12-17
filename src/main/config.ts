@@ -11,7 +11,8 @@ import {
   normalizeSpritesheetConfig,
 } from "../shared/petSprites";
 import { encodeRgbaPng } from "../shared/pngEncode";
-import { normalizeSpritesheetImage } from "../shared/spriteNormalizer";
+import { normalizeSpritesheetImage, removeOpaqueBackground, hasTransparency } from "../shared/spriteNormalizer";
+import { pixelizeSpritesheet, type PixelizerOptions } from "../shared/pixelizer";
 import type {
   AppConfig,
   PetResolvedSpritesheet,
@@ -31,6 +32,8 @@ const DEFAULT_CONFIG: AppConfig = {
   maxBubbles: 8,
   autoCollapseOnSend: true,
   dismissedThreadIds: [],
+  keptThreadIds: [],
+  readMarkers: {},
 };
 
 function configPath(): string {
@@ -115,6 +118,10 @@ export function loadConfig(): AppConfig {
       petPositions: sanitizePositions(parsed.petPositions),
       customSpritesheets,
       petSpritesheetByThread: sanitizeStringMap(parsed.petSpritesheetByThread),
+      keptThreadIds: Array.isArray(parsed.keptThreadIds)
+        ? parsed.keptThreadIds.filter((id): id is string => typeof id === "string")
+        : [],
+      readMarkers: sanitizeStringMap(parsed.readMarkers),
       activeSpritesheetId:
         typeof parsed.activeSpritesheetId === "string" && parsed.activeSpritesheetId.trim()
           ? parsed.activeSpritesheetId.trim()
@@ -285,6 +292,81 @@ export function removeCustomSpritesheet(config: AppConfig, id: string): AppConfi
     customSpritesheets,
     petSpritesheetByThread,
     activeSpritesheetId,
+  };
+}
+
+export function pixelizePetSkin(config: AppConfig, sheetId: string, options: PixelizerOptions, saveCopy: boolean) {
+  const source = sheetId === DEMO_SPRITESHEET_ID ? DEFAULT_DEMO_SPRITESHEET
+    : config.customSpritesheets.find(sheet => sheet.id === sheetId);
+  if (!source) throw new Error("This skin no longer exists. Select another skin.");
+  const sourcePath = source.source === "custom" ? join(spritesheetsDir(), source.fileName) : resolveDemoAssetPath(source.fileName);
+  const img = nativeImage.createFromPath(sourcePath);
+  const { width, height } = img.getSize();
+  if (!width || !height) throw new Error("Could not read this skin's image.");
+  if (width * height > 16_000_000) throw new Error("Use a spritesheet smaller than 16 megapixels.");
+  const bitmap = img.toBitmap();
+  const rgba = new Uint8Array(bitmap.length);
+  for (let i = 0; i < bitmap.length; i += 4) {
+    rgba[i] = bitmap[i + 2]; rgba[i + 1] = bitmap[i + 1];
+    rgba[i + 2] = bitmap[i]; rgba[i + 3] = bitmap[i + 3];
+  }
+  const output = pixelizeSpritesheet({ width, height, data: rgba }, source.cols, source.rows, options);
+  const png = encodeRgbaPng(output.width, output.height, output.data);
+  const sheet: PetResolvedSpritesheet = {
+    ...source, pixelArt: true,
+    imageWidth: output.width, imageHeight: output.height,
+    imageUrl: `data:image/png;base64,${png.toString("base64")}`,
+  };
+  if (saveCopy) {
+    sheet.id = `custom-${randomUUID()}`;
+    sheet.source = "custom";
+    sheet.name = `${source.name} Pixel ${options.frameSize}`;
+    sheet.fileName = `${sheet.id}.png`;
+    mkdirSync(spritesheetsDir(), { recursive: true });
+    const target = join(spritesheetsDir(), sheet.fileName);
+    writeFileSync(target, png);
+    sheet.imageUrl = pathToFileURL(target).toString();
+  }
+  return sheet;
+}
+
+export function importGeneratedPetImage(bytes: Buffer, name: string): PetSpritesheetConfig {
+  const img = nativeImage.createFromBuffer(bytes);
+  const { width, height } = img.getSize();
+  if (width < 192 || height < 96 || width * height > 16_000_000) {
+    throw new Error("The generated image has unsupported dimensions. Try another T3 setup.");
+  }
+  const bitmap = img.toBitmap();
+  const data = new Uint8Array(bitmap.length);
+  for (let i = 0; i < bitmap.length; i += 4) {
+    data[i] = bitmap[i + 2]; data[i + 1] = bitmap[i + 1];
+    data[i + 2] = bitmap[i]; data[i + 3] = bitmap[i + 3];
+  }
+  const cleaned = removeOpaqueBackground({ width, height, data }).image;
+  if (!hasTransparency(cleaned)) throw new Error("Could not remove the generated background. Try a simpler pet description.");
+  const normalized = normalizeSpritesheetImage(cleaned);
+  // Use detected frame boundaries when all 18 frames are identifiable; otherwise
+  // respect the exact 6×3 grid requested from the model.
+  const source = normalized.cols === 6 && normalized.rows === 3 ? normalized.image : cleaned;
+  const output = pixelizeSpritesheet(source, 6, 3, { frameSize: 64, colors: 32, removeSpeckles: true });
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 6; col++) {
+    let ink = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      if (output.data[((row * 64 + y) * output.width + col * 64 + x) * 4 + 3]) ink++;
+    }
+    if (ink < 4 || ink > 64 * 64 * 0.95) throw new Error("The generated spritesheet has blank frames or an uncleared background. Try another description.");
+  }
+  const id = `custom-${randomUUID()}`;
+  const fileName = `${id}.png`;
+  mkdirSync(spritesheetsDir(), { recursive: true });
+  writeFileSync(join(spritesheetsDir(), fileName), encodeRgbaPng(output.width, output.height, output.data));
+  return {
+    id, name, fileName, source: "custom", cols: 6, rows: 3, pixelArt: true,
+    states: {
+      idle: { row: 0, frames: 6, fps: 5 },
+      working: { row: 1, frames: 6, fps: 9 },
+      completed: { row: 2, frames: 6, fps: 8 },
+    },
   };
 }
 

@@ -9,3 +9,6 @@ output/
 Thumbs.db
 *.lnk
 *.tsbuildinfo
+
+# Generated pet images
+.t3pets/

@@ -96,6 +96,8 @@ export async function issueLocalBearerToken(): Promise<string> {
     "orchestration:read",
     "--scope",
     "orchestration:operate",
+    "--scope",
+    "filesystem:read",
     "--ttl",
     "365d",
     "--label",

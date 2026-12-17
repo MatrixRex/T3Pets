@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { PixelizerOptions } from "../shared/pixelizer";
+import type { CreatePetRequest, PetCreationProgress, PetGenerationModel } from "../shared/petGeneration";
 import type {
   ApprovalOption,
   DockStatePayload,
@@ -144,7 +146,17 @@ const api = {
     spritesheets: PetResolvedSpritesheet[];
     petMakerPrompt: string;
     sampleSpritesheetUrl: string;
+    petGenerationModels: PetGenerationModel[];
   }> => ipcRenderer.invoke("settings:get"),
+  createPet: (request: CreatePetRequest): Promise<{
+    activeSpritesheetId: string; spritesheets: PetResolvedSpritesheet[];
+  }> => ipcRenderer.invoke("settings:createPet", request),
+  cancelCreatePet: (): void => ipcRenderer.send("settings:cancelCreatePet"),
+  onPetCreationProgress: (cb: (progress: PetCreationProgress) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, progress: PetCreationProgress) => cb(progress);
+    ipcRenderer.on("settings:petCreationProgress", handler);
+    return () => ipcRenderer.removeListener("settings:petCreationProgress", handler);
+  },
   saveSampleSpritesheet: (): Promise<string | null> =>
     ipcRenderer.invoke("settings:saveSampleSpritesheet"),
   uploadSpritesheet: (): Promise<{
@@ -163,6 +175,10 @@ const api = {
     activeSpritesheetId: string;
     spritesheets: PetResolvedSpritesheet[];
   }> => ipcRenderer.invoke("settings:deleteSpritesheet", { id }),
+  pixelizeSpritesheet: (id: string, options: PixelizerOptions, saveCopy = false): Promise<{
+    sheet: PetResolvedSpritesheet;
+    spritesheets: PetResolvedSpritesheet[];
+  }> => ipcRenderer.invoke("settings:pixelizeSpritesheet", { id, options, saveCopy }),
   saveSettings: (payload: {
     serverOrigin: string | null;
     token?: string;

@@ -132,7 +132,9 @@
         return;
       }
       emptyBubble.textContent = "0";
-      emptyBubble.title = "No active pets. Click to show all recent (right-click for Settings).";
+      emptyBubble.title = state.filterMode === "active"
+        ? "Nothing needs you. Click to show all recent (right-click for Settings)."
+        : "No pets to show. Click to show only what needs you (right-click for Settings).";
     }
 
     window.t3pets.onDockState((state) => render(state));

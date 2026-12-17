@@ -5,6 +5,43 @@ export interface DisplayRect {
   height: number;
 }
 
+/** Finds the closest unoccupied pet-sized slot on the anchor pet's display. */
+export function findNearbyPetPosition(
+  anchor: DisplayRect,
+  occupied: DisplayRect[],
+  displays: DisplayRect[],
+  gap = { x: 6, y: 4 },
+): { x: number; y: number } | null {
+  const area = findNearestDisplay(
+    { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 },
+    displays,
+  );
+  if (area.width < anchor.width + 8 || area.height < anchor.height + 8) return null;
+  const stepX = anchor.width + gap.x;
+  const stepY = anchor.height + gap.y;
+  const columns = Math.ceil(area.width / stepX);
+  const rows = Math.ceil(area.height / stepY);
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = Infinity;
+  for (let col = -columns; col <= columns; col++) {
+    const x = clamp(anchor.x + col * stepX, area.x + 4, area.x + area.width - anchor.width - 4);
+    for (let row = -rows; row <= rows; row++) {
+      const y = clamp(anchor.y + row * stepY, area.y + 4, area.y + area.height - anchor.height - 4);
+      const distance = (x - anchor.x) ** 2 + (y - anchor.y) ** 2;
+      if (distance >= bestDistance) continue;
+      const blocked = occupied.some(rect =>
+        x < rect.x + rect.width + gap.x && x + anchor.width + gap.x > rect.x &&
+        y < rect.y + rect.height + gap.y && y + anchor.height + gap.y > rect.y,
+      );
+      if (!blocked) {
+        best = { x, y };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 function clamp(val: number, min: number, max: number): number {
   if (min > max) return min;
   return Math.max(min, Math.min(max, val));

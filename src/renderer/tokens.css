@@ -11,10 +11,15 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-default: rgba(255, 255, 255, 0.12);
   --border-strong: rgba(255, 255, 255, 0.2);
+  --border-control: rgba(255, 255, 255, 0.38);
 
   --text-primary: #f2f2f3;
   --text-secondary: #a1a1aa;
   --text-muted: #8e8e98;
+
+  --primary-bg: #f4f4f5;
+  --primary-bg-hover: #ffffff;
+  --primary-text: #141416;
 
   --accent: #3b82f6;
   --accent-solid: #2563eb;

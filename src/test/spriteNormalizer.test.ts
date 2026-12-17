@@ -60,6 +60,40 @@ test("removeOpaqueBackground removes gray checkerboard while preserving sprite b
   assert.equal(res.image.data[bellyIdx], 245);
 });
 
+test("white-background cleanup unmixes blended edge pixels while preserving enclosed white details", () => {
+  const width = 80, height = 60;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  paintBox(data, width, 20, 16, 26, 28, [20, 30, 50, 255]);
+  // This fringe is half dark outline, half white matte, not solid gray art.
+  paintBox(data, width, 19, 20, 1, 20, [138, 143, 153, 255]);
+  paintBox(data, width, 46, 20, 1, 20, [138, 143, 153, 255]);
+  paintBox(data, width, 26, 24, 10, 10, [255, 255, 255, 255]);
+  const source = data.slice();
+  const result = removeOpaqueBackground({ width, height, data });
+  for (const x of [19, 46]) {
+    const edge = (28 * width + x) * 4;
+    assert.deepEqual([...result.image.data.slice(edge, edge + 3)], [20, 30, 50]);
+    assert.ok(result.image.data[edge + 3] >= 120 && result.image.data[edge + 3] <= 135);
+  }
+  const whiteDetail = (28 * width + 30) * 4;
+  assert.deepEqual([...result.image.data.slice(whiteDetail, whiteDetail + 4)], [255, 255, 255, 255]);
+  assert.equal(result.image.data[3], 0);
+  assert.deepEqual(data, source);
+  assert.deepEqual(removeOpaqueBackground(result.image).image.data, result.image.data);
+});
+
+test("already transparent pixel art keeps its colors, white details, and alpha unchanged", () => {
+  const width = 48, height = 48;
+  const data = new Uint8Array(width * height * 4);
+  paintBox(data, width, 8, 8, 30, 30, [25, 25, 45, 255]);
+  paintBox(data, width, 9, 9, 5, 5, [255, 255, 255, 255]);
+  paintBox(data, width, 7, 16, 1, 8, [200, 200, 210, 128]);
+  const source = data.slice();
+  const result = removeOpaqueBackground({ width, height, data });
+  assert.equal(result.removed, false);
+  assert.deepEqual(result.image.data, source);
+});
+
 test("normalizeSpritesheetImage extracts uneven 6x3 sprites and repacks into uniform grid", () => {
   const w = 360;
   const h = 180;

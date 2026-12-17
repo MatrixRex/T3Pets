@@ -1,4 +1,7 @@
 import { app, ipcMain, shell } from "electron";
+import type { PixelizerOptions } from "../shared/pixelizer";
+import type { CreatePetRequest, PetCreationProgress } from "../shared/petGeneration";
+import { validateCreatePetRequest } from "./t3PetGenerator";
 import {
   DEFAULT_DEMO_SPRITESHEET,
   DEMO_SPRITESHEET_ID,
@@ -15,6 +18,8 @@ import type {
 } from "../shared/types";
 import {
   listResolvedSpritesheets,
+  pixelizePetSkin,
+  importGeneratedPetImage,
   loadConfig,
   readStoredToken,
   removeCustomSpritesheet,
@@ -33,6 +38,7 @@ let appConfig = loadConfig();
 let store: T3Store;
 let windows: WindowManager;
 let currentDetail: ThreadDetailView | null = null;
+let petCreation: { controller: AbortController; senderId: number } | null = null;
 
 function buildDockPayload(): DockStatePayload {
   return {
@@ -79,6 +85,18 @@ app.whenReady().then(() => {
       saveConfig(appConfig);
       windows.updateConfig(appConfig);
     },
+    keptThreadIds: appConfig.keptThreadIds,
+    onKeptChange: (ids) => {
+      appConfig = { ...appConfig, keptThreadIds: ids };
+      saveConfig(appConfig);
+      windows.updateConfig(appConfig);
+    },
+    readMarkers: appConfig.readMarkers,
+    onReadMarkersChange: (readMarkers) => {
+      appConfig = { ...appConfig, readMarkers };
+      saveConfig(appConfig);
+      windows.updateConfig(appConfig);
+    },
   });
 
   windows = new WindowManager({
@@ -106,6 +124,7 @@ app.whenReady().then(() => {
     },
     onClickPet: (threadId) => handleClickPet(threadId),
     onDismissPet: (threadId) => handleDismissPet(threadId),
+    onSetThreadKept: (threadId, kept) => store.setThreadKept(threadId, kept),
     onOpenThreadInT3: (threadId) => {
       const conn = store.getConnection();
       windows.openThreadInT3Code(conn.environmentId, threadId, conn.origin);
@@ -348,7 +367,7 @@ app.whenReady().then(() => {
   });
 
   // Settings & Spritesheets IPC
-  ipcMain.handle("settings:get", () => {
+  ipcMain.handle("settings:get", async () => {
     const conn = store.getConnection();
     const spritesheets = listResolvedSpritesheets(appConfig);
     const demoSheet = spritesheets.find((s) => s.id === DEMO_SPRITESHEET_ID);
@@ -363,10 +382,54 @@ app.whenReady().then(() => {
       spritesheets,
       petMakerPrompt: PET_MAKER_PROMPT,
       sampleSpritesheetUrl: demoSheet?.imageUrl ?? "",
+      petGenerationModels: await store.getPetGenerationModels().catch(() => []),
     };
   });
 
   ipcMain.handle("settings:saveSampleSpritesheet", () => windows.saveSampleSpritesheet());
+
+  ipcMain.handle("settings:createPet", async (event, payload: CreatePetRequest) => {
+    if (petCreation) throw new Error("A pet is already being created. Wait for it or cancel first.");
+    const request = validateCreatePetRequest(payload);
+    const controller = new AbortController();
+    petCreation = { controller, senderId: event.sender.id };
+    const onClosed = () => controller.abort();
+    event.sender.once("destroyed", onClosed);
+    const progress = (eventProgress: PetCreationProgress) => {
+      if (!event.sender.isDestroyed()) event.sender.send("settings:petCreationProgress", eventProgress);
+    };
+    try {
+      progress({ message: "Sending your pet idea to T3 Code…" });
+      const bytes = await store.createPetImage(request, controller.signal, progress);
+      if (controller.signal.aborted) throw new Error("Pet creation cancelled.");
+      progress({ message: "Cleaning the background and pixelizing the animation…" });
+      const sheet = importGeneratedPetImage(bytes, request.name);
+      appConfig = { ...appConfig, customSpritesheets: [...appConfig.customSpritesheets, sheet], activeSpritesheetId: sheet.id };
+      saveConfig(appConfig);
+      windows.updateConfig(appConfig);
+      windows.syncDockState(buildDockPayload());
+      return { activeSpritesheetId: sheet.id, spritesheets: listResolvedSpritesheets(appConfig) };
+    } finally {
+      if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", onClosed);
+      petCreation = null;
+    }
+  });
+  ipcMain.on("settings:cancelCreatePet", event => {
+    if (petCreation?.senderId === event.sender.id) petCreation.controller.abort();
+  });
+
+  ipcMain.handle("settings:pixelizeSpritesheet", (_e, payload: {
+    id: string; options: PixelizerOptions; saveCopy?: boolean;
+  }) => {
+    const sheet = pixelizePetSkin(appConfig, payload.id, payload.options, payload.saveCopy === true);
+    if (payload.saveCopy === true) {
+      const { imageUrl, imageWidth, imageHeight, ...savedSheet } = sheet;
+      appConfig = { ...appConfig, customSpritesheets: [...appConfig.customSpritesheets, savedSheet] };
+      saveConfig(appConfig);
+      windows.updateConfig(appConfig);
+    }
+    return { sheet, spritesheets: listResolvedSpritesheets(appConfig) };
+  });
 
   ipcMain.handle("settings:uploadSpritesheet", async () => {
     const uploaded = await windows.pickAndImportSpritesheet(windows.settingsWin);

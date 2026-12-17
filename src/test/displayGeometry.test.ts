@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   clampRectToDisplays,
   findNearestDisplay,
+  findNearbyPetPosition,
   snapRectToDisplay,
   type DisplayRect,
 } from "../shared/displayGeometry";
@@ -11,6 +12,29 @@ const DUAL_MONITORS: DisplayRect[] = [
   { x: 0, y: 0, width: 1920, height: 1040 },
   { x: 1920, y: 0, width: 1920, height: 1080 },
 ];
+
+test("new pets appear beside the previous pet at its current position and monitor", () => {
+  const previous = { x: 2500, y: 400, width: 96, height: 104 };
+  const pos = findNearbyPetPosition(previous, [previous], DUAL_MONITORS);
+  assert.ok(pos);
+  assert.equal(pos.y, previous.y);
+  assert.equal(Math.abs(pos.x - previous.x), 102);
+  assert.ok(pos.x > 1920);
+});
+
+test("nearby placement skips occupied slots and stays inside monitor edges", () => {
+  const previous = { x: 1924, y: 4, width: 96, height: 104 };
+  const neighbor = { ...previous, x: 2026 };
+  const pos = findNearbyPetPosition(previous, [previous, neighbor], DUAL_MONITORS);
+  assert.deepEqual(pos, { x: 1924, y: 112 });
+});
+
+test("nearby placement reports when the monitor has no free space", () => {
+  const previous = { x: 4, y: 4, width: 96, height: 104 };
+  assert.equal(findNearbyPetPosition(previous, [previous], [
+    { x: 0, y: 0, width: 104, height: 112 },
+  ]), null);
+});
 
 test("clampRectToDisplays allows crossing shared monitor seam without trapping", () => {
   // Dragging across the seam at x=1920 from monitor 1 to monitor 2

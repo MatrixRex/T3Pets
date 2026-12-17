@@ -4,6 +4,7 @@ import { basename, extname, join } from "node:path";
 import {
   clampRectToDisplays,
   findNearestDisplay,
+  findNearbyPetPosition,
   snapRectToDisplay,
   type DisplayRect,
 } from "../shared/displayGeometry";
@@ -28,7 +29,8 @@ import {
 
 const EMPTY_BADGE_SIZE = 56;
 const PET_W = 96;
-const PET_H = 88;
+// Leave headroom above the 88px pet layout for hover scaling and attention hops.
+const PET_H = 104;
 const PET_GAP_Y = 4;
 const PET_GAP_X = 6;
 const POPOVER_W = 408;
@@ -123,6 +125,7 @@ export class WindowManager {
   private onPopoverClosed: () => void;
   private onClickPet: (threadId: string) => void;
   private onDismissPet: (threadId: string) => void;
+  private onSetThreadKept: (threadId: string, kept: boolean) => void;
   private onOpenThreadInT3: (threadId: string) => void;
   private onSpritesheetChanged?: () => void;
   private onQuit: () => void;
@@ -137,6 +140,7 @@ export class WindowManager {
     onPopoverClosed: () => void;
     onClickPet: (threadId: string) => void;
     onDismissPet: (threadId: string) => void;
+    onSetThreadKept: (threadId: string, kept: boolean) => void;
     onOpenThreadInT3: (threadId: string) => void;
     onSpritesheetChanged?: () => void;
     onQuit: () => void;
@@ -150,6 +154,7 @@ export class WindowManager {
     this.onPopoverClosed = options.onPopoverClosed;
     this.onClickPet = options.onClickPet;
     this.onDismissPet = options.onDismissPet;
+    this.onSetThreadKept = options.onSetThreadKept;
     this.onOpenThreadInT3 = options.onOpenThreadInT3;
     this.onSpritesheetChanged = options.onSpritesheetChanged;
     this.onQuit = options.onQuit;
@@ -330,7 +335,7 @@ export class WindowManager {
       this.buildRestoreMenuItem(),
       { type: "separator" },
       {
-        label: "Show Active & Unsettled",
+        label: "Show Only What Needs Me",
         type: "radio",
         checked: this.config.filterMode === "active",
         click: () => this.onFilterChange("active"),
@@ -842,7 +847,14 @@ export class WindowManager {
             y: clamp(saved.y, wa.y + 4, wa.y + wa.height - PET_H - 4),
           };
         } else {
-          pos = this.findFreeSlotNearAnchor(occupied);
+          // Map insertion order tracks creation order; read live bounds so dragging
+          // the last pet also moves the starting point for the next one.
+          const previousPet = Array.from(this.petWindows.values())
+            .reverse().find((pet) => !pet.isDestroyed());
+          pos = (previousPet && findNearbyPetPosition(
+            previousPet.getBounds(), occupied, this.getDisplayWorkAreas(),
+            { x: PET_GAP_X, y: PET_GAP_Y },
+          )) || this.findFreeSlotNearAnchor(occupied);
           occupied.push({ x: pos.x, y: pos.y, width: PET_W, height: PET_H });
         }
         win = this.createPetWindow(thread.id, pos);
@@ -1117,6 +1129,12 @@ export class WindowManager {
       {
         label: "Open in T3 Code",
         click: () => this.onOpenThreadInT3(threadId),
+      },
+      {
+        label: "Keep This Pet",
+        type: "checkbox",
+        checked: this.config.keptThreadIds.includes(threadId),
+        click: (item) => this.onSetThreadKept(threadId, item.checked),
       },
       { type: "separator" },
       {

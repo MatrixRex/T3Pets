@@ -165,4 +165,6 @@ export interface AppConfig {
   maxBubbles: number;
   autoCollapseOnSend: boolean;
   dismissedThreadIds: string[];
+  keptThreadIds: string[];
+  readMarkers: Record<string, string>;
 }

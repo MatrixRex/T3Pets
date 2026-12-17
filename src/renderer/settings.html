@@ -15,14 +15,14 @@
     }
     h1 {
       margin: 0 0 3px;
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 600;
       letter-spacing: -0.01em;
       color: var(--text-primary);
     }
     h2 {
-      margin: 18px 0 6px;
-      font-size: 13px;
+      margin: 22px 0 6px;
+      font-size: 15px;
       font-weight: 600;
       color: var(--text-primary);
       display: flex;
@@ -68,7 +68,7 @@
       width: 100%;
       padding: 7px 10px;
       border-radius: var(--radius-md);
-      border: 1px solid var(--border-default);
+      border: 1px solid var(--border-control);
       background: var(--bg-input);
       color: var(--text-primary);
       font-family: inherit;
@@ -76,7 +76,8 @@
       transition: border-color 140ms ease;
     }
     input::placeholder { color: var(--text-muted); }
-    input:focus, select:focus { border-color: var(--accent); outline: none; }
+    input:not([type="checkbox"]):focus, select:focus { border-color: var(--accent); outline: none; }
+    .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     .toggle-row {
       display: flex;
@@ -112,7 +113,7 @@
       inset: 0;
       border-radius: var(--radius-pill);
       background: var(--bg-surface-hover);
-      border: 1px solid var(--border-default);
+      border: 1px solid var(--border-control);
       transition: background 150ms ease, border-color 150ms ease;
     }
     .slider::before {
@@ -132,17 +133,17 @@
     }
     .switch input:checked + .slider::before {
       transform: translateX(14px);
-      background: #ffffff;
+      background: var(--primary-bg-hover);
     }
 
     .hint {
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--text-secondary);
       margin-top: 4px;
     }
     .hint code {
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 12px;
       color: var(--text-primary);
     }
 
@@ -180,7 +181,7 @@
       border: 1px solid var(--border-default);
       background: var(--bg-input);
       color: var(--text-secondary);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
@@ -223,12 +224,12 @@
       gap: 4px;
     }
     .preview-box canvas {
-      width: 56px;
-      height: 56px;
+      width: 64px;
+      height: 64px;
       display: block;
     }
     .preview-tag {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       padding: 1px 7px;
       border-radius: var(--radius-pill);
@@ -241,7 +242,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--text-secondary);
     }
 
@@ -253,7 +254,7 @@
     }
     .mini-field label {
       display: block;
-      font-size: 11px;
+      font-size: 12px;
       color: var(--text-secondary);
       margin-bottom: 3px;
     }
@@ -282,7 +283,7 @@
       align-items: center;
     }
     .state-row-name {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--text-primary);
     }
@@ -294,17 +295,27 @@
       display: grid;
       grid-template-columns: 76px 1fr 1fr 1fr;
       gap: 6px;
-      font-size: 10.5px;
-      color: var(--text-muted);
+      font-size: 12px;
+      color: var(--text-secondary);
       padding-bottom: 2px;
     }
 
     .actions {
       display: flex;
       justify-content: flex-end;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
-      margin-top: 16px;
+      margin: 16px -20px -22px;
+      padding: 10px 20px;
+      position: sticky;
+      bottom: 0;
+      background: var(--bg-base);
+      border-top: 1px solid var(--border-subtle);
     }
+    #saveError { flex: 1 1 100%; margin: 0; color: var(--danger-text); }
+    #saveError:empty { display: none; }
+    html { scroll-padding-bottom: 64px; }
     button {
       padding: 7px 12px;
       border-radius: var(--radius-md);
@@ -323,12 +334,12 @@
       border-color: var(--border-strong);
     }
     button.primary {
-      background: #f4f4f5;
-      border-color: #f4f4f5;
-      color: #141416;
+      background: var(--primary-bg);
+      border-color: var(--primary-bg);
+      color: var(--primary-text);
     }
     button.primary:hover {
-      background: #ffffff;
+      background: var(--primary-bg-hover);
     }
     button.danger {
       color: var(--danger-text);
@@ -361,11 +372,11 @@
       min-height: 92px;
       padding: 8px 10px;
       border-radius: var(--radius-md);
-      border: 1px solid var(--border-default);
+      border: 1px solid var(--border-control);
       background: var(--bg-input);
       color: var(--text-secondary);
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.45;
       resize: vertical;
     }
@@ -391,13 +402,38 @@
       image-rendering: pixelated;
       display: block;
     }
+    .pixelizer {
+      margin: 12px 0;
+      padding: 12px 0;
+      border: 0;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      min-width: 0;
+    }
+    .pixelizer-title { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+    .pixelizer-title + * { clear: both; }
+    .pixelizer-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+    .pixelizer-controls label { flex: 1 1 120px; font-size: 12px; }
+    .pixelizer-controls select { margin-top: 4px; }
+    .pixelizer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .pixelizer .pixel-check { margin-top: 10px; }
+    #pixelizerStatus { min-height: 16px; margin-bottom: 0; }
+    #pixelizerStatus.error { color: var(--danger-text); }
+    #createPetStatus { min-height: 18px; margin-bottom: 0; }
+    #createPetStatus.error { color: var(--danger-text); }
+    #petDescriptionInput { width: 100%; min-height: 88px; padding: 8px 10px; resize: vertical;
+      font: inherit; color: var(--text-primary); background: var(--bg-input);
+      border: 1px solid var(--border-control); border-radius: var(--radius-md); }
+    #petDescriptionInput:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #petDescriptionInput::placeholder { color: var(--text-muted); }
+    [aria-busy="true"] button:disabled { cursor: wait; }
   </style>
 </head>
 <body>
   <h1>T3Pets Settings</h1>
   <p class="sub">Configure your T3 Code connection and animated desktop pets.</p>
 
-  <div class="status">
+  <div class="status" role="status">
     <span id="statusDot" class="status-dot"></span>
     <span id="statusText">Checking connection…</span>
   </div>
@@ -411,7 +447,7 @@
 
   <label class="field-label" for="filterSelect">Pet Thread Filter</label>
   <select id="filterSelect">
-    <option value="active">Active &amp; Unsettled threads</option>
+    <option value="active">Only what needs me</option>
     <option value="unsettled">All Unsettled threads</option>
     <option value="all">All recent threads</option>
   </select>
@@ -426,32 +462,63 @@
 
   <h2>
     <span id="skinsHeaderTitle">Pet Skins</span>
-    <span id="sheetDimInfo" style="font-weight: 400; font-size: 11px; color: var(--text-secondary);"></span>
+    <span id="sheetDimInfo" style="font-weight: 400; font-size: 12px; color: var(--text-secondary);"></span>
   </h2>
 
   <div class="pet-card">
     <div id="skinChips" class="skin-chips"></div>
 
     <div class="sprite-toolbar">
-      <select id="sheetSelect"></select>
+      <select id="sheetSelect" aria-label="Default pet skin"></select>
       <button id="uploadSheetBtn" type="button">+ Add Skin…</button>
       <button id="deleteSheetBtn" type="button" class="danger" style="display: none;">Delete</button>
     </div>
 
     <div class="preview-strip">
       <div class="preview-box">
-        <canvas id="previewIdle" width="56" height="56"></canvas>
+        <canvas id="previewIdle" width="64" height="64"></canvas>
         <span class="preview-tag idle">Idle</span>
       </div>
       <div class="preview-box">
-        <canvas id="previewWorking" width="56" height="56"></canvas>
+        <canvas id="previewWorking" width="64" height="64"></canvas>
         <span class="preview-tag working">Working</span>
       </div>
       <div class="preview-box">
-        <canvas id="previewCompleted" width="56" height="56"></canvas>
+        <canvas id="previewCompleted" width="64" height="64"></canvas>
         <span class="preview-tag completed">Completed</span>
       </div>
     </div>
+
+    <fieldset id="pixelizerControls" class="pixelizer">
+      <legend class="pixelizer-title">Pixelizer</legend>
+      <p class="hint" style="margin-top: 0;">Clean up AI-generated skins with crisp edges and a consistent color palette. Preview the animation, then save a new skin.</p>
+      <div class="pixelizer-controls">
+        <label for="pixelSizeSelect">Pixels per frame
+          <select id="pixelSizeSelect">
+            <option value="16">16 × 16 · Chunky</option>
+            <option value="32">32 × 32 · Balanced</option>
+            <option value="64" selected>64 × 64 · Detailed</option>
+          </select>
+        </label>
+        <label for="pixelColorsSelect">Palette
+          <select id="pixelColorsSelect">
+            <option value="16">16 colors</option>
+            <option value="32" selected>32 colors</option>
+            <option value="64">64 colors</option>
+          </select>
+        </label>
+      </div>
+      <label class="pixel-check" for="pixelSpecklesCheck">
+        <input id="pixelSpecklesCheck" type="checkbox" checked />
+        <span>Remove isolated pixels (may remove tiny sparkles)</span>
+      </label>
+      <div class="pixelizer-actions">
+        <button id="pixelPreviewBtn" type="button">Preview Pixelizer</button>
+        <button id="pixelOriginalBtn" type="button">Show Original</button>
+        <button id="pixelSaveBtn" type="button">Save Pixelized Copy</button>
+      </div>
+      <p id="pixelizerStatus" class="hint" role="status" aria-live="polite"></p>
+    </fieldset>
 
     <div id="customEditor">
       <div class="mini-field" style="margin-bottom: 8px;">
@@ -483,21 +550,21 @@
         <div class="state-rows">
           <div class="state-row">
             <span class="state-row-name">Idle</span>
-            <input id="idleRow" type="number" min="0" max="31" />
-            <input id="idleFrames" type="number" min="1" max="32" />
-            <input id="idleFps" type="number" min="1" max="30" />
+            <input id="idleRow" aria-label="Idle row (0-based)" type="number" min="0" max="31" />
+            <input id="idleFrames" aria-label="Idle frames" type="number" min="1" max="32" />
+            <input id="idleFps" aria-label="Idle frames per second" type="number" min="1" max="30" />
           </div>
           <div class="state-row">
             <span class="state-row-name">Working</span>
-            <input id="workingRow" type="number" min="0" max="31" />
-            <input id="workingFrames" type="number" min="1" max="32" />
-            <input id="workingFps" type="number" min="1" max="30" />
+            <input id="workingRow" aria-label="Working row (0-based)" type="number" min="0" max="31" />
+            <input id="workingFrames" aria-label="Working frames" type="number" min="1" max="32" />
+            <input id="workingFps" aria-label="Working frames per second" type="number" min="1" max="30" />
           </div>
           <div class="state-row">
             <span class="state-row-name">Completed</span>
-            <input id="completedRow" type="number" min="0" max="31" />
-            <input id="completedFrames" type="number" min="1" max="32" />
-            <input id="completedFps" type="number" min="1" max="30" />
+            <input id="completedRow" aria-label="Completed row (0-based)" type="number" min="0" max="31" />
+            <input id="completedFrames" aria-label="Completed frames" type="number" min="1" max="32" />
+            <input id="completedFps" aria-label="Completed frames per second" type="number" min="1" max="30" />
           </div>
         </div>
       </div>
@@ -511,8 +578,33 @@
   </div>
 
   <h2>
-    <span>Create Your Own Pet</span>
-    <span style="font-weight: 400; font-size: 11px; color: var(--text-secondary);">6×3 grid · 192×96px sample</span>
+    <span>Create a Pet</span>
+  </h2>
+  <form id="createPetForm" class="pet-card">
+    <p class="hint" style="margin-top: 0;">Describe your pet. T3 Code will generate its animation in a new No project chat. We’ll pixelize it and apply it as your default skin.</p>
+    <label class="field-label" for="petDescriptionInput">Pet description</label>
+    <textarea id="petDescriptionInput" maxlength="2000" required placeholder="A tiny orange fox in a wizard hat with a blue scarf"></textarea>
+    <label class="field-label" for="petNameInput">Name <span style="font-weight: 400;">(optional)</span></label>
+    <input id="petNameInput" type="text" maxlength="80" placeholder="My Wizard Fox" />
+    <label class="field-label" for="petModelSelect">Model</label>
+    <select id="petModelSelect" required aria-describedby="petModelHint">
+      <option value="">Loading connected T3 models…</option>
+    </select>
+    <p id="petModelHint" class="hint">Starts a new No project chat using this model and T3’s default permissions. Choose a model with image-generation tools enabled.</p>
+    <div>
+      <button id="refreshPetModelsBtn" type="button">Refresh Models</button>
+    </div>
+    <div class="pixelizer-actions">
+      <button id="createPetBtn" type="submit" class="primary" disabled>Create Pet &amp; Use It</button>
+      <button id="cancelCreatePetBtn" type="button" hidden>Cancel Generation</button>
+      <button id="openPetThreadBtn" type="button" hidden>Open in T3 Code</button>
+    </div>
+    <p id="createPetStatus" class="hint" role="status" aria-live="polite"></p>
+  </form>
+
+  <h2>
+    <span>Generate in Another App</span>
+    <span style="font-weight: 400; font-size: 12px; color: var(--text-secondary);">6×3 grid · 192×96px sample</span>
   </h2>
 
   <div class="pet-card maker-box">
@@ -530,6 +622,7 @@
   </div>
 
   <div class="actions">
+    <p id="saveError" class="hint" role="alert"></p>
     <button id="cancelBtn">Close</button>
     <button id="saveBtn" class="primary">Save &amp; Apply</button>
   </div>
@@ -557,6 +650,11 @@
     const colsInput = document.getElementById("colsInput");
     const rowsInput = document.getElementById("rowsInput");
     const pixelArtCheck = document.getElementById("pixelArtCheck");
+    const pixelizerControls = document.getElementById("pixelizerControls");
+    const pixelizerStatus = document.getElementById("pixelizerStatus");
+    const pixelSizeSelect = document.getElementById("pixelSizeSelect");
+    const pixelColorsSelect = document.getElementById("pixelColorsSelect");
+    const pixelSpecklesCheck = document.getElementById("pixelSpecklesCheck");
 
     const idleRow = document.getElementById("idleRow");
     const idleFrames = document.getElementById("idleFrames");
@@ -570,14 +668,115 @@
 
     const cancelBtn = document.getElementById("cancelBtn");
     const saveBtn = document.getElementById("saveBtn");
+    const saveError = document.getElementById("saveError");
     const sampleSheetImg = document.getElementById("sampleSheetImg");
     const saveSampleBtn = document.getElementById("saveSampleBtn");
     const copyPromptBtn = document.getElementById("copyPromptBtn");
     const promptArea = document.getElementById("promptArea");
+    const createPetForm = document.getElementById("createPetForm");
+    const petDescriptionInput = document.getElementById("petDescriptionInput");
+    const petNameInput = document.getElementById("petNameInput");
+    const petModelSelect = document.getElementById("petModelSelect");
+    const refreshPetModelsBtn = document.getElementById("refreshPetModelsBtn");
+    const openPetThreadBtn = document.getElementById("openPetThreadBtn");
+    const createPetBtn = document.getElementById("createPetBtn");
+    const cancelCreatePetBtn = document.getElementById("cancelCreatePetBtn");
+    const createPetStatus = document.getElementById("createPetStatus");
+    let generationThreadId = null;
+    let isCreatingPet = false;
+    let creationCancelled = false;
+
+    function updatePetModels(models = []) {
+      const selected = petModelSelect.value;
+      petModelSelect.replaceChildren();
+      for (const model of models) {
+        const option = document.createElement("option");
+        option.value = JSON.stringify({ instanceId: model.instanceId, model: model.model });
+        option.textContent = model.label;
+        option.selected = option.value === selected || (!selected && model.preferred);
+        petModelSelect.appendChild(option);
+      }
+      if (!models.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "Connect a model in T3 Code, then refresh";
+        petModelSelect.appendChild(option);
+      }
+      createPetBtn.disabled = !models.length;
+    }
+    refreshPetModelsBtn.addEventListener("click", async () => {
+      refreshPetModelsBtn.disabled = true;
+      try { updatePetModels((await window.t3pets.getSettingsState()).petGenerationModels); }
+      catch { createPetStatus.textContent = "Could not load T3 models. Check the connection and refresh."; }
+      finally { refreshPetModelsBtn.disabled = false; }
+    });
+    openPetThreadBtn.addEventListener("click", () => {
+      if (generationThreadId) void window.t3pets.openInT3Code(generationThreadId);
+    });
+    window.t3pets.onPetCreationProgress(progress => {
+      if (!isCreatingPet) return;
+      createPetStatus.textContent = progress.message;
+      if (progress.threadId) {
+        generationThreadId = progress.threadId;
+        openPetThreadBtn.hidden = false;
+      }
+    });
+    createPetForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (isCreatingPet || pixelizerControls.disabled || !createPetForm.reportValidity()) return;
+      const request = {
+        description: petDescriptionInput.value.trim(), name: petNameInput.value.trim(),
+        ...JSON.parse(petModelSelect.value),
+      };
+      if (!request.description) { petDescriptionInput.focus(); return; }
+      isCreatingPet = true;
+      creationCancelled = false;
+      generationThreadId = null;
+      openPetThreadBtn.hidden = true;
+      const controls = [...document.querySelectorAll("input, select, textarea, button")]
+        .filter(control => control !== cancelCreatePetBtn && control !== openPetThreadBtn && control.id !== "cancelBtn");
+      const previousDisabled = controls.map(control => control.disabled);
+      controls.forEach(control => control.disabled = true);
+      cancelCreatePetBtn.hidden = false;
+      cancelCreatePetBtn.disabled = false;
+      createPetBtn.textContent = "Creating Pet…";
+      createPetForm.setAttribute("aria-busy", "true");
+      createPetStatus.classList.remove("error");
+      createPetStatus.textContent = "Sending your pet idea to T3 Code…";
+      try {
+        const previous = currentSheet();
+        if (previous?.source === "custom") await window.t3pets.updateSpritesheet({ sheet: previous, setActive: false });
+        if (creationCancelled) throw new Error("Pet creation cancelled.");
+        const result = await window.t3pets.createPet(request);
+        spritesheets = result.spritesheets;
+        activeSpritesheetId = result.activeSpritesheetId;
+        renderSheetSelect();
+        createPetStatus.textContent = "Pet created and applied as your default skin. Pets with individual skins keep their assigned skin.";
+      } catch (error) {
+        createPetStatus.classList.add("error");
+        createPetStatus.textContent = error.message || "Could not create your pet. Check the generation thread in T3 Code.";
+      } finally {
+        isCreatingPet = false;
+        createPetForm.removeAttribute("aria-busy");
+        controls.forEach((control, index) => control.disabled = previousDisabled[index]);
+        cancelCreatePetBtn.hidden = true;
+        createPetBtn.textContent = "Create Pet & Use It";
+      }
+    });
+    cancelCreatePetBtn.addEventListener("click", () => {
+      creationCancelled = true;
+      window.t3pets.cancelCreatePet();
+      cancelCreatePetBtn.disabled = true;
+      createPetStatus.textContent = "Stopping the pet-generation thread in T3…";
+    });
 
     const idleAnim = window.T3PetRenderer.createSpriteAnimator(document.getElementById("previewIdle"), null);
     const workingAnim = window.T3PetRenderer.createSpriteAnimator(document.getElementById("previewWorking"), null);
     const completedAnim = window.T3PetRenderer.createSpriteAnimator(document.getElementById("previewCompleted"), null);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      [idleAnim, workingAnim, completedAnim].forEach(anim => anim.stop());
+    }
 
     let spritesheets = [];
     let activeSpritesheetId = "demo";
@@ -613,6 +812,7 @@
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = `skin-chip${s.id === activeSpritesheetId ? " active" : ""}`;
+        chip.setAttribute("aria-pressed", String(s.id === activeSpritesheetId));
         chip.title = s.source === "demo" ? `${s.name} (Demo)` : s.name;
 
         const mini = document.createElement("canvas");
@@ -681,6 +881,9 @@
     function syncEditorFromSheet() {
       const sheet = currentSheet();
       if (!sheet) return;
+      disarmDelete();
+      pixelizerStatus.textContent = "";
+      pixelizerStatus.classList.remove("error");
       const isCustom = sheet.source === "custom";
       deleteSheetBtn.style.display = isCustom ? "inline-block" : "none";
       customEditor.style.display = isCustom ? "block" : "none";
@@ -771,9 +974,74 @@
       renderSheetSelect();
     });
 
+    async function runPixelizer(saveCopy) {
+      const source = currentSheet();
+      if (!source || pixelizerControls.disabled || isCreatingPet) return;
+      const controls = [sheetSelect, uploadSheetBtn, deleteSheetBtn, saveBtn, createPetBtn,
+        ...skinChips.querySelectorAll("button"), ...customEditor.querySelectorAll("input")];
+      pixelizerControls.disabled = true;
+      controls.forEach(control => control.disabled = true);
+      pixelizerStatus.classList.remove("error");
+      pixelizerStatus.textContent = saveCopy ? "Saving pixelized copy…" : "Building preview…";
+      try {
+        if (source.source === "custom") {
+          await window.t3pets.updateSpritesheet({ sheet: source, setActive: false });
+        }
+        const result = await window.t3pets.pixelizeSpritesheet(source.id, {
+          frameSize: Number(pixelSizeSelect.value),
+          colors: Number(pixelColorsSelect.value),
+          removeSpeckles: pixelSpecklesCheck.checked,
+        }, saveCopy);
+        if (saveCopy) {
+          spritesheets = result.spritesheets;
+          activeSpritesheetId = result.sheet.id;
+          renderSheetSelect();
+          pixelizerStatus.textContent = "Copy saved. Choose Save & Apply to use it as your default.";
+        } else {
+          updatePreviews(result.sheet);
+          pixelizerStatus.textContent = "Showing pixelized preview above. Show Original to compare.";
+        }
+      } catch (error) {
+        pixelizerStatus.classList.add("error");
+        pixelizerStatus.textContent = error.message || "Could not pixelize this skin. Try again.";
+      } finally {
+        pixelizerControls.disabled = false;
+        controls.forEach(control => control.disabled = false);
+      }
+    }
+    document.getElementById("pixelPreviewBtn").addEventListener("click", () => void runPixelizer(false));
+    document.getElementById("pixelSaveBtn").addEventListener("click", () => void runPixelizer(true));
+    document.getElementById("pixelOriginalBtn").addEventListener("click", () => {
+      updatePreviews(currentSheet());
+      pixelizerStatus.classList.remove("error");
+      pixelizerStatus.textContent = "Showing original skin.";
+    });
+    for (const control of [pixelSizeSelect, pixelColorsSelect, pixelSpecklesCheck]) {
+      control.addEventListener("change", () => {
+        updatePreviews(currentSheet());
+        pixelizerStatus.classList.remove("error");
+        pixelizerStatus.textContent = "Options changed. Preview again to see the result.";
+      });
+    }
+
+    let deleteArmedId = null;
+    let deleteTimer = null;
+    function disarmDelete() {
+      clearTimeout(deleteTimer);
+      deleteArmedId = null;
+      deleteSheetBtn.textContent = "Delete";
+    }
     deleteSheetBtn.addEventListener("click", async () => {
       const sheet = currentSheet();
       if (!sheet || sheet.source !== "custom") return;
+      if (deleteArmedId !== sheet.id) {
+        disarmDelete();
+        deleteArmedId = sheet.id;
+        deleteSheetBtn.textContent = "Click again to delete";
+        deleteTimer = setTimeout(disarmDelete, 4000);
+        return;
+      }
+      disarmDelete();
       const res = await window.t3pets.deleteSpritesheet(sheet.id);
       spritesheets = res.spritesheets;
       activeSpritesheetId = res.activeSpritesheetId;
@@ -782,15 +1050,22 @@
 
     window.t3pets.getSettingsState().then((s) => {
       statusDot.className = `status-dot ${s.connectionStatus}`;
-      statusText.textContent = s.errorMessage
-        ? `${s.connectionStatus} — ${s.errorMessage}`
-        : `Connected to ${s.origin}`;
+      const statusLabels = {
+        connected: `Connected to ${s.origin}`,
+        connecting: "Connecting to T3 Code…",
+        auth_needed: "T3 Code needs a new access token",
+        offline: "T3 Code is offline",
+        error: "Connection error",
+      };
+      const label = statusLabels[s.connectionStatus] || s.connectionStatus;
+      statusText.textContent = s.errorMessage ? `${label}: ${s.errorMessage}` : label;
       originInput.value = s.origin || "";
       tokenInput.placeholder = s.hasToken
         ? "Saved securely (enter a new token to replace)"
         : "Auto-issued locally via t3 CLI";
       filterSelect.value = s.filterMode;
       autoCollapseCheck.checked = s.autoCollapseOnSend;
+      updatePetModels(s.petGenerationModels);
       spritesheets = s.spritesheets || [];
       activeSpritesheetId = s.activeSpritesheetId || "demo";
       if (s.petMakerPrompt) {
@@ -800,6 +1075,10 @@
         sampleSheetImg.src = s.sampleSpritesheetUrl;
       }
       renderSheetSelect();
+    }).catch(() => {
+      statusDot.className = "status-dot error";
+      statusText.textContent = "Could not load settings. Close this window and open it again.";
+      saveBtn.disabled = true;
     });
 
     copyPromptBtn.addEventListener("click", async () => {
@@ -826,16 +1105,22 @@
     cancelBtn.addEventListener("click", () => window.t3pets.closeSettings());
     saveBtn.addEventListener("click", async () => {
       saveBtn.disabled = true;
+      saveError.textContent = "";
       const sheet = currentSheet();
-      await window.t3pets.saveSettings({
-        serverOrigin: originInput.value.trim() || null,
-        token: tokenInput.value.trim() || undefined,
-        filterMode: filterSelect.value,
-        autoCollapseOnSend: autoCollapseCheck.checked,
-        activeSpritesheetId,
-        editedSpritesheet: sheet && sheet.source === "custom" ? sheet : null,
-      });
-      window.t3pets.closeSettings();
+      try {
+        await window.t3pets.saveSettings({
+          serverOrigin: originInput.value.trim() || null,
+          token: tokenInput.value.trim() || undefined,
+          filterMode: filterSelect.value,
+          autoCollapseOnSend: autoCollapseCheck.checked,
+          activeSpritesheetId,
+          editedSpritesheet: sheet && sheet.source === "custom" ? sheet : null,
+        });
+        window.t3pets.closeSettings();
+      } catch (error) {
+        saveError.textContent = `Could not save settings: ${error.message || "unknown error"}. Try again.`;
+        saveBtn.disabled = false;
+      }
     });
   </script>
 </body>

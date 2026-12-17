@@ -117,6 +117,72 @@ function detectBorderBackgroundColors(img: RgbaImage): {
   return { colors, isNeutral };
 }
 
+/** Unmix a white matte from pale boundary pixels, using nearby interior colors.
+ * C = alpha * foreground + (1 - alpha) * background. Only a narrow exterior
+ * band is eligible; enclosed white details and already transparent art stay intact.
+ */
+function removeWhiteMatteFringe(img: RgbaImage, out: Uint8Array, background: RgbColor): void {
+  const { width, height, data } = img;
+  const band = Math.max(1, Math.min(4, Math.round(Math.min(width, height) / 128)));
+  const distance = new Uint8Array(width * height);
+  const queue = new Int32Array(width * height);
+  let head = 0, tail = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const pos = y * width + x;
+    if (!out[pos * 4 + 3]) continue;
+    let touchesBackground = false;
+    for (let dy = -1; dy <= 1 && !touchesBackground; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < width && ny < height && !out[(ny * width + nx) * 4 + 3]) {
+        touchesBackground = true; break;
+      }
+    }
+    if (touchesBackground) { distance[pos] = 1; queue[tail++] = pos; }
+  }
+  while (head < tail) {
+    const pos = queue[head++];
+    if (distance[pos] > band) continue;
+    const x = pos % width, y = Math.floor(pos / width);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const next = ny * width + nx;
+      if (!distance[next] && out[next * 4 + 3]) { distance[next] = distance[pos] + 1; queue[tail++] = next; }
+    }
+  }
+  const bg = [background.r, background.g, background.b];
+  const radius = band * 2 + 2;
+  for (let n = 0; n < tail; n++) {
+    const pos = queue[n], i = pos * 4;
+    if (distance[pos] > band) continue;
+    const color: [number, number, number] = [data[i], data[i + 1], data[i + 2]];
+    if (Math.min(...color) < 100 || saturation(...color) > 48) continue;
+    const x = pos % width, y = Math.floor(pos / width);
+    let bestScore = Infinity, bestAlpha = 1, bestIndex = -1;
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const candidate = ny * width + nx, j = candidate * 4;
+      if (distance[candidate] !== band + 1 || data[j + 3] < 245) continue;
+      const fg: [number, number, number] = [data[j], data[j + 1], data[j + 2]];
+      if ((fg[0] + fg[1] + fg[2]) / 3 > 180) continue;
+      const vector = fg.map((v, c) => v - bg[c]);
+      const lengthSq = vector.reduce((sum, v) => sum + v * v, 0);
+      if (!lengthSq) continue;
+      const alpha = color.reduce((sum, v, c) => sum + (v - bg[c]) * vector[c], 0) / lengthSq;
+      if (alpha < 0.05 || alpha >= 0.98 || colorDist(...color, ...fg) < 24) continue;
+      const residual = color.reduce((sum, v, c) => sum + (v - (alpha * fg[c] + (1 - alpha) * bg[c])) ** 2, 0);
+      if (residual > 100) continue;
+      const score = dx * dx + dy * dy + residual * 0.25;
+      if (score < bestScore) { bestScore = score; bestAlpha = alpha; bestIndex = j; }
+    }
+    if (bestIndex >= 0) {
+      out[i] = data[bestIndex]; out[i + 1] = data[bestIndex + 1]; out[i + 2] = data[bestIndex + 2];
+      out[i + 3] = Math.round(data[i + 3] * bestAlpha);
+    }
+  }
+}
+
 /**
  * Flood-fills from all 4 image edges to remove solid or checkerboard backgrounds on opaque sheets.
  */
@@ -231,6 +297,10 @@ export function removeOpaqueBackground(img: RgbaImage): {
         out[pos * 4 + 3] = 0;
       }
     }
+  }
+
+  if (tail > 0 && colors.length === 1 && isNeutral && Math.min(colors[0].r, colors[0].g, colors[0].b) >= 245) {
+    removeWhiteMatteFringe(img, out, colors[0]);
   }
 
   return {

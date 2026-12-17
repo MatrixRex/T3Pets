@@ -17,6 +17,8 @@ import type {
   UserInputQuestion,
 } from "../shared/types";
 import { deriveModelBrand, derivePetState } from "../shared/petSprites";
+import type { CreatePetRequest, PetCreationProgress, PetGenerationModel } from "../shared/petGeneration";
+import { generatePetViaT3, listPetGenerationModels, PetImageReadPermissionError, readGeneratedPetImage, type T3PetModelConfig } from "./t3PetGenerator";
 import {
   fetchEnvironmentInfo,
   issueLocalBearerToken,
@@ -93,6 +95,7 @@ interface RawThreadProjection {
 }
 
 const LIVE_STATUSES = new Set(["preparing", "queued", "starting", "running", "waiting"]);
+export const ATTENTION_LINGER_MS = 10 * 60 * 1000;
 
 function hashHue(seed: string): number {
   let hash = 0;
@@ -143,6 +146,11 @@ export class T3Store extends EventEmitter {
   private threads = new Map<string, RawThreadShell>();
   private unreadThreads = new Set<string>();
   private dismissedThreadIds = new Set<string>();
+  private keptThreadIds = new Set<string>();
+  private readMarkers = new Map<string, string>();
+  private attentionThreadIds = new Set<string>();
+  private lingerUntil = new Map<string, number>();
+  private lingerTimer: NodeJS.Timeout | null = null;
   private seenMessageIds = new Map<string, string>();
   private assetUrlCache = new Map<string, string>();
   private pendingAssetResolutions = new Set<string>();
@@ -164,6 +172,9 @@ export class T3Store extends EventEmitter {
   private saveToken: (token: string | null) => void;
   private getOriginOverride: () => string | null;
   private onDismissedChange?: (ids: string[]) => void;
+  private onKeptChange?: (ids: string[]) => void;
+  private onReadMarkersChange?: (markers: Record<string, string>) => void;
+  private now: () => number;
 
   constructor(options: {
     getToken: () => string | null;
@@ -173,6 +184,11 @@ export class T3Store extends EventEmitter {
     maxBubbles: number;
     dismissedThreadIds?: string[];
     onDismissedChange?: (ids: string[]) => void;
+    keptThreadIds?: string[];
+    onKeptChange?: (ids: string[]) => void;
+    readMarkers?: Record<string, string>;
+    onReadMarkersChange?: (markers: Record<string, string>) => void;
+    now?: () => number;
   }) {
     super();
     this.getToken = options.getToken;
@@ -182,31 +198,59 @@ export class T3Store extends EventEmitter {
     this.maxBubbles = options.maxBubbles;
     this.dismissedThreadIds = new Set(options.dismissedThreadIds ?? []);
     this.onDismissedChange = options.onDismissedChange;
+    this.keptThreadIds = new Set(options.keptThreadIds ?? []);
+    this.onKeptChange = options.onKeptChange;
+    this.readMarkers = new Map(Object.entries(options.readMarkers ?? {}));
+    this.onReadMarkersChange = options.onReadMarkersChange;
+    this.now = options.now ?? Date.now;
+  }
+
+  setThreadKept(threadId: string, kept: boolean): void {
+    if (this.keptThreadIds.has(threadId) === kept) return;
+    if (kept) {
+      this.keptThreadIds.add(threadId);
+      if (this.dismissedThreadIds.delete(threadId)) {
+        this.onDismissedChange?.(Array.from(this.dismissedThreadIds));
+      }
+    } else {
+      this.keptThreadIds.delete(threadId);
+    }
+    this.onKeptChange?.(Array.from(this.keptThreadIds));
+    this.emitState();
   }
 
   dismissThread(threadId: string): void {
+    if (this.keptThreadIds.delete(threadId)) {
+      this.onKeptChange?.(Array.from(this.keptThreadIds));
+    }
     if (this.dismissedThreadIds.has(threadId)) return;
     this.dismissedThreadIds.add(threadId);
     this.unreadThreads.delete(threadId);
+    this.attentionThreadIds.delete(threadId);
+    this.lingerUntil.delete(threadId);
     this.onDismissedChange?.(Array.from(this.dismissedThreadIds));
     if (this.openThreadId === threadId) {
       this.closeThread();
       return;
     }
-    this.emit("state");
+    this.emitState();
   }
 
   restoreThread(threadId: string): void {
     if (!this.dismissedThreadIds.delete(threadId)) return;
+    this.lingerUntil.set(threadId, this.now() + ATTENTION_LINGER_MS);
     this.onDismissedChange?.(Array.from(this.dismissedThreadIds));
-    this.emit("state");
+    this.emitState();
   }
 
   restoreDismissedThreads(): void {
     if (this.dismissedThreadIds.size === 0) return;
+    for (const threadId of this.dismissedThreadIds) {
+      this.lingerUntil.set(threadId, this.now() + ATTENTION_LINGER_MS);
+    }
     this.dismissedThreadIds.clear();
     this.onDismissedChange?.([]);
-    this.emit("state");
+    this.emitState();
   }
 
   getDismissedThreads(): BubbleThread[] {
@@ -227,11 +271,38 @@ export class T3Store extends EventEmitter {
     if ((prev === "all") !== (mode === "all") && this.client) {
       this.subscribeShell();
     }
-    this.emit("state");
+    this.emitState();
   }
 
   getConnection(): ConnectionState {
     return this.connection;
+  }
+
+  async getPetGenerationModels(): Promise<PetGenerationModel[]> {
+    if (!this.client || this.connection.status !== "connected") return [];
+    return listPetGenerationModels(await this.client.call<T3PetModelConfig>("server.getConfig", {}));
+  }
+
+  async createPetImage(request: CreatePetRequest, signal: AbortSignal, progress: (event: PetCreationProgress) => void): Promise<Buffer> {
+    if (!this.client || this.connection.status !== "connected") throw new Error("Connect T3Pets to T3 Code before creating a pet.");
+    try {
+      return await generatePetViaT3(this.client, request, this.connection.origin, signal, progress);
+    } catch (error) {
+      if (!(error instanceof PetImageReadPermissionError) || signal.aborted) throw error;
+      // Upgrade an older locally issued session once. A linked/remote host must
+      // grant its own access; never substitute a token from this machine.
+      const origin = new URL(this.connection.origin);
+      const localOrigin = new URL(resolveLocalOrigin());
+      if (!["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname) || origin.origin !== localOrigin.origin) throw error;
+      progress({ threadId: error.threadId, message: "Updating the local T3 session to read your generated PNG…" });
+      const token = await issueLocalBearerToken();
+      if (signal.aborted) throw new Error("Pet creation cancelled.");
+      await this.connectWithToken(token, origin.origin);
+      if (!this.client || this.connection.status !== "connected") throw error;
+      if (signal.aborted) throw new Error("Pet creation cancelled.");
+      // Retry only retrieval. The generation thread and its image already exist.
+      return readGeneratedPetImage(this.client, error.threadId, error.imagePath, origin.origin, signal);
+    }
   }
 
   getOpenThreadId(): string | null {
@@ -247,6 +318,7 @@ export class T3Store extends EventEmitter {
     this.destroyed = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.refreshThreadTimer) clearTimeout(this.refreshThreadTimer);
+    this.clearLingerTimer();
     this.activeThreadSub?.unsubscribe();
     this.shellSub?.unsubscribe();
     this.client?.close();
@@ -260,6 +332,7 @@ export class T3Store extends EventEmitter {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    this.clearLingerTimer();
     this.shellSub?.unsubscribe();
     this.activeThreadSub?.unsubscribe();
     this.client?.close();
@@ -381,6 +454,7 @@ export class T3Store extends EventEmitter {
     this.client = null;
     this.assetUrlCache.clear();
     this.pendingAssetResolutions.clear();
+    this.clearLingerTimer();
     this.connection = {
       ...this.connection,
       status: "offline",
@@ -405,7 +479,8 @@ export class T3Store extends EventEmitter {
     this.shellSub?.unsubscribe();
     this.initialSnapshotLoaded = false;
 
-    const payload = this.filterMode === "all" ? {} : { omitOlderSettled: true };
+    const payload =
+      this.filterMode === "all" || this.keptThreadIds.size > 0 ? {} : { omitOlderSettled: true };
     this.shellSub = this.client.subscribe(
       "orchestration.subscribeShell",
       payload,
@@ -458,11 +533,14 @@ export class T3Store extends EventEmitter {
               if (t.latestVisibleMessage?.id) {
                 this.seenMessageIds.set(t.id, t.latestVisibleMessage.id);
               }
-              if (
+              if (this.openThreadId === t.id) {
+                this.markRead(t);
+              } else if (
                 !t.settledAt &&
                 t.latestRunCompletedAt &&
                 (!t.lastVisitedAt ||
-                  Date.parse(t.latestRunCompletedAt) > Date.parse(t.lastVisitedAt))
+                  Date.parse(t.latestRunCompletedAt) > Date.parse(t.lastVisitedAt)) &&
+                !this.isMarkedRead(t)
               ) {
                 this.unreadThreads.add(t.id);
               }
@@ -496,6 +574,8 @@ export class T3Store extends EventEmitter {
       } else if (item.kind === "thread.removed" && item.threadId) {
         this.threads.delete(item.threadId);
         this.unreadThreads.delete(item.threadId);
+        this.attentionThreadIds.delete(item.threadId);
+        this.lingerUntil.delete(item.threadId);
         if (this.openThreadId === item.threadId) {
           this.closeThread();
         }
@@ -503,7 +583,7 @@ export class T3Store extends EventEmitter {
       }
     }
     if (changed) {
-      this.emit("state");
+      this.emitState();
     }
   }
 
@@ -511,6 +591,8 @@ export class T3Store extends EventEmitter {
     if (!isBubbleEligibleLineage(thread)) {
       this.threads.delete(thread.id);
       this.unreadThreads.delete(thread.id);
+      this.attentionThreadIds.delete(thread.id);
+      this.lingerUntil.delete(thread.id);
       return;
     }
 
@@ -572,8 +654,80 @@ export class T3Store extends EventEmitter {
     }
 
     if (this.openThreadId === thread.id) {
+      this.markRead(thread);
       this.scheduleThreadProjectionRefresh(thread.id);
     }
+    this.trackAttention(thread.id);
+  }
+
+  private isMarkedRead(thread: RawThreadShell): boolean {
+    const marker = this.readMarkers.get(thread.id);
+    return Boolean(
+      marker &&
+        thread.latestRunCompletedAt &&
+        Date.parse(thread.latestRunCompletedAt) <= Date.parse(marker),
+    );
+  }
+
+  private markRead(thread: RawThreadShell | undefined): void {
+    if (!thread?.latestRunCompletedAt || this.isMarkedRead(thread)) return;
+    this.readMarkers.set(thread.id, thread.latestRunCompletedAt);
+    this.onReadMarkersChange?.(Object.fromEntries(this.readMarkers));
+  }
+
+  private needsAttention(thread: RawThreadShell): boolean {
+    return (
+      LIVE_STATUSES.has(thread.status ?? "") ||
+      Boolean(thread.activeRunId) ||
+      Boolean(thread.pendingRuntimeRequest) ||
+      this.unreadThreads.has(thread.id) ||
+      this.openThreadId === thread.id
+    );
+  }
+
+  private trackAttention(threadId: string): void {
+    const thread = this.threads.get(threadId);
+    const visible = thread && !this.dismissedThreadIds.has(threadId);
+    if (visible && this.needsAttention(thread)) {
+      this.attentionThreadIds.add(threadId);
+      this.lingerUntil.delete(threadId);
+    } else if (this.attentionThreadIds.delete(threadId) && visible) {
+      this.lingerUntil.set(threadId, this.now() + ATTENTION_LINGER_MS);
+      this.scheduleLingerExpiry();
+    }
+  }
+
+  private emitState(): void {
+    for (const threadId of this.threads.keys()) {
+      this.trackAttention(threadId);
+    }
+    this.scheduleLingerExpiry();
+    this.emit("state");
+  }
+
+  private clearLingerTimer(): void {
+    if (this.lingerTimer) clearTimeout(this.lingerTimer);
+    this.lingerTimer = null;
+  }
+
+  private scheduleLingerExpiry(): void {
+    this.clearLingerTimer();
+    if (this.destroyed) return;
+    const now = this.now();
+    let next = Infinity;
+    for (const [threadId, until] of this.lingerUntil) {
+      if (until <= now) {
+        this.lingerUntil.delete(threadId);
+      } else {
+        next = Math.min(next, until);
+      }
+    }
+    if (next === Infinity) return;
+    this.lingerTimer = setTimeout(() => {
+      this.lingerTimer = null;
+      this.emitState();
+    }, next - now);
+    this.lingerTimer.unref?.();
   }
 
   private toBubbleThread(thread: RawThreadShell): BubbleThread {
@@ -641,6 +795,7 @@ export class T3Store extends EventEmitter {
     const all = Array.from(this.threads.values());
     const filtered = all.filter((thread) => {
       if (this.dismissedThreadIds.has(thread.id)) return false;
+      if (this.keptThreadIds.has(thread.id)) return true;
       const isLive = LIVE_STATUSES.has(thread.status ?? "") || Boolean(thread.activeRunId);
       const hasPending = thread.pendingRuntimeRequest !== null && thread.pendingRuntimeRequest !== undefined;
       const isUnread = this.unreadThreads.has(thread.id);
@@ -650,8 +805,8 @@ export class T3Store extends EventEmitter {
       if (this.filterMode === "unsettled") {
         return !thread.settledAt || isLive || hasPending || isUnread || isOpen;
       }
-      // "active" mode: live, waiting on user, unread, currently open, or unsettled threads
-      return isLive || hasPending || isUnread || isOpen || !thread.settledAt;
+      // "active" mode: only what needs the user, plus a short linger afterwards
+      return this.needsAttention(thread) || (this.lingerUntil.get(thread.id) ?? 0) > this.now();
     });
 
     const bubbles = filtered.map((t) => this.toBubbleThread(t));
@@ -668,18 +823,19 @@ export class T3Store extends EventEmitter {
       return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
     });
 
-    return bubbles.slice(0, this.maxBubbles);
+    return bubbles.filter((b, index) => index < this.maxBubbles || this.keptThreadIds.has(b.id));
   }
 
   openThread(threadId: string): void {
     this.unreadThreads.delete(threadId);
+    this.markRead(this.threads.get(threadId));
     if (this.openThreadId === threadId) {
-      this.emit("state");
+      this.emitState();
       return;
     }
     this.openThreadId = threadId;
     this.openProjection = null;
-    this.emit("state");
+    this.emitState();
     this.emit("threadDetail", this.buildDetailView(threadId));
     this.subscribeActiveThread(threadId);
   }
@@ -694,7 +850,7 @@ export class T3Store extends EventEmitter {
       clearTimeout(this.refreshThreadTimer);
       this.refreshThreadTimer = null;
     }
-    this.emit("state");
+    this.emitState();
   }
 
   private subscribeActiveThread(threadId: string): void {
